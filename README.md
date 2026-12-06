@@ -12,7 +12,7 @@ Built from existing open-source parts, wired together by one installer:
 | Part | What it does | Source |
 |---|---|---|
 | [Ollama](https://ollama.com) | runs the local model | official installer |
-| Qwen3 (stock) | the "brain": **8B / 14B / 32B** (user-selectable) + small auto-fallbacks | Ollama library |
+| Qwen3 + Llama 3.3 70B | the "brain": **8B / 14B / 32B / 70B** (user-selectable) | Ollama library (llama.cpp) |
 | [OpenClaw](https://github.com/openclaw/openclaw) | agent runtime, web UI, skills | npm `openclaw` |
 | jadx, apktool, radare2, binwalk, binutils | reverse engineering (CLI) | official releases / distro |
 | Piper + faster-whisper | local text-to-speech (British male) and speech-to-text | pip |
@@ -26,30 +26,39 @@ Built from existing open-source parts, wired together by one installer:
 
 ```bash
 git clone <this-repo-url> allinone-ai && cd allinone-ai
-./install.sh                      # interactive: picks modules + shows 8B/14B/32B menu
-./install.sh -y --auto            # non-interactive, RAM-adaptive model
+./install.sh                      # interactive: modules + 8B/14B/32B/70B menu + engine choice
+./install.sh -y --auto            # non-interactive, RAM-adaptive (never auto-picks 70B)
 ./install.sh -y --model 8b        # force 8B (best for 8–16 GB RAM / 4 GB GPU)
-./install.sh -y --model 14b       # force 14B (~15 GiB RAM)
-./install.sh -y --model 32b       # force 32B (~20+ GiB RAM; 32 GB machine recommended)
-./install.sh --all                # everything, including heavy modules (faceswap, android-apk)
-./install.sh --modules coding,android-apk
+./install.sh -y --model 14b
+./install.sh -y --model 32b
+./install.sh -y --model 70b       # Llama 3.3 70B Instruct Q4 (~40+ GiB RAM via llama.cpp)
+./install.sh -y --engine airllm --model 70b   # optional: AirLLM on low RAM (VERY slow)
+./install.sh --all
 ./install.sh --list-modules
 aio start
 aio chat "Hello, who are you?"
 ```
 
+### Inference engines
+
+| Engine | Flag | Role |
+|---|---|---|
+| **llama.cpp via Ollama** | `--engine llamacpp` (**default**) | Best for **low-spec** systems: quantized GGUF, CPU, partial GPU offload |
+| **AirLLM** | `--engine airllm` | Optional: huge HF models on low RAM by streaming layers — **tens of seconds per token** |
+
 ### Local model tiers
 
-| Tier | Flag | Disk | RAM needed | Notes |
+| Tier | Flag | Disk (Q4 GGUF) | RAM (llama.cpp) | Notes |
 |---|---|---|---|---|
-| **8B** | `--model 8b` | ~5.2 GB | ~8 GiB+ | Snappy; **best for a GTX 1050 4 GB** (or similar) |
-| **14B** | `--model 14b` | ~9.3 GB | ~15 GiB+ | Stronger; CPU-only is slow (~3–4 tok/s) |
-| **32B** | `--model 32b` | ~20 GB | ~20 GiB+ | Needs a 32 GB-class machine; not for 16 GB laptops |
-| auto | `--auto` (default with `-y`) | — | — | ≥20→32B, ≥15→14B, ≥7.5→8B, ≥4→4B, else 1.7B |
+| **8B** | `--model 8b` | ~5.2 GB | ~8 GiB+ | Snappy; **best for a GTX 1050 4 GB** |
+| **14B** | `--model 14b` | ~9.3 GB | ~15 GiB+ | Stronger; CPU-only is slow |
+| **32B** | `--model 32b` | ~20 GB | ~20 GiB+ | Not for 16 GB laptops |
+| **70B** | `--model 70b` | ~40–43 GB | ~40 GiB+ | Llama 3.3 70B Instruct; never auto-selected |
+| auto | `--auto` | — | — | 8B/14B/32B/4B/1.7B only |
 
-See [`docs/MODELS.md`](docs/MODELS.md) for VRAM guidance and examples.
+See [`docs/MODELS.md`](docs/MODELS.md) for AirLLM disk needs, VRAM notes, and hardware examples.
 
-Other flags: `-y` `--ctx N` `--with-coder` `--ghidra` `--whisper-model small.en` `--keep-alive 30m` `--swap-gb 8` `--no-openclaw` `--test` `--backend local|api`
+Other flags: `-y` `--engine llamacpp|airllm` `--ctx N` `--with-coder` `--ghidra` `--whisper-model small.en` `--keep-alive 30m` `--swap-gb 8` `--no-openclaw` `--test` `--backend local|api`
 (see `./install.sh --help`).
 
 ### Optional API-key backend
@@ -95,21 +104,22 @@ See `modules/_template/README.md`.
 
 * **8B on CPU (16 GB)**: much snappier than 14B; first agent turn still pays for the system prompt once, then caches.
 * **14B on CPU (16 GB, 8 cores)**: ~3–4 tok/s generate; first turn several minutes.
-* **GTX 1050 4 GB**: prefer **8B** (fits VRAM). 14B will partial-offload and run, but not "smooth".
-* A modern GPU or Apple Silicon makes any tier dramatically faster.
+* **GTX 1050 4 GB / 16 GB laptop**: prefer **8B + llamacpp**. 70B is not for this class of machine (use a 64 GB+ box for llamacpp, or AirLLM only if you accept extreme slowness + ~140 GB disk).
+* A modern GPU or Apple Silicon makes llama.cpp tiers dramatically faster.
 
 ## Safety
 
 * Local services bind to `127.0.0.1` only; gateway token + rate limit.
-* Persona guardrails refuse harmful/illegal requests, impersonation/deception, and secret logging — **including in API mode**.
+* Persona guardrails refuse harmful/illegal requests, impersonation/deception, and secret logging — **including in API mode and AirLLM mode**.
 * FaceFusion content safeguards stay on; consented/synthetic images only.
 * No messaging channels connected by default. Optional `aio tunnel` for a public link (token still required).
 
 ## Layout
 
 ```
-install.sh                 modular one-click installer (--model 8b|14b|32b, --backend local|api)
+install.sh                 modular one-click installer (--model 8b|14b|32b|70b, --engine llamacpp|airllm, --backend local|api)
 api-backend.env.example    template for hosted API keys (copy → api-backend.env, git-ignored)
+airllm.env.example         template for optional AirLLM engine (slow 70B-on-low-RAM path)
 docs/MODELS.md            tier + hardware + API guide
 PUSH.md                    exact commands to create the GitHub repo and push
 modules/core/              aio CLI, memory, registry, tunnel

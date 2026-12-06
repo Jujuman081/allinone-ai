@@ -4,33 +4,77 @@ AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"; . "$AIO_H
 export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
 LOGS="$AIO_HOME/logs"; mkdir -p "$LOGS"
 BACKEND="${AIO_BACKEND:-local}"
+ENGINE="${AIO_ENGINE:-llamacpp}"
+AIO_REPO="${AIO_REPO:-}"
 
-# Load API key from git-ignored config when in API mode (never echo it)
 load_api_env() {
   [ -f "$AIO_HOME/api-backend.env" ] && set -a && . "$AIO_HOME/api-backend.env" && set +a
   [ -n "${AIO_API_KEY:-}" ] && export CUSTOM_API_KEY="$AIO_API_KEY"
 }
+load_airllm_env() {
+  [ -f "$AIO_HOME/airllm.env" ] && set -a && . "$AIO_HOME/airllm.env" && set +a
+  ENGINE="${AIO_ENGINE:-$ENGINE}"
+}
+
+start_airllm() {
+  load_airllm_env
+  local port="${AIO_AIRLLM_PORT:-8765}"
+  if curl -s -m 1 "http://127.0.0.1:${port}/health" >/dev/null 2>&1; then echo "airllm already up :$port"; return 0; fi
+  local py="$AIO_HOME/airllm-venv/bin/python"
+  local script=""
+  [ -n "$AIO_REPO" ] && [ -f "$AIO_REPO/scripts/airllm-server.py" ] && script="$AIO_REPO/scripts/airllm-server.py"
+  [ -z "$script" ] && [ -f "$AIO_HOME/airllm-server.py" ] && script="$AIO_HOME/airllm-server.py"
+  # fall back: discover from common checkout
+  [ -z "$script" ] && [ -f /workspace/allinone-ai/scripts/airllm-server.py ] && script=/workspace/allinone-ai/scripts/airllm-server.py
+  [ -x "$py" ] || { echo "AirLLM venv missing — run: ./install.sh -y --engine airllm --model 70b"; return 1; }
+  [ -f "$script" ] || { echo "airllm-server.py not found"; return 1; }
+  cp -f "$script" "$AIO_HOME/airllm-server.py"
+  (
+    load_airllm_env
+    export AIO_AIRLLM_MODEL AIO_AIRLLM_PORT AIO_AIRLLM_HOST AIO_AIRLLM_SHARDS HF_TOKEN HUGGING_FACE_HUB_TOKEN
+    setsid nohup "$py" "$AIO_HOME/airllm-server.py" >"$LOGS/airllm.log" 2>&1 </dev/null &
+  )
+  echo "airllm starting on :$port (first load may take a long time / lots of disk)"
+}
 
 start() {
-  if [ "$BACKEND" = local ]; then
+  load_airllm_env
+  if [ "$BACKEND" = local ] && [ "$ENGINE" = airllm ]; then
+    start_airllm || true
+    if ! pgrep -f "openclaw gateway run" >/dev/null; then
+      ( load_airllm_env; export CUSTOM_API_KEY="${CUSTOM_API_KEY:-airllm-local}"; setsid nohup openclaw gateway run --bind loopback --port "${AIO_GATEWAY_PORT:-18789}" >"$LOGS/gateway.log" 2>&1 </dev/null & )
+    fi
+  elif [ "$BACKEND" = local ]; then
     if ! pgrep -x ollama >/dev/null; then ( . "$AIO_HOME/ollama-env.sh"; setsid nohup ollama serve >"$LOGS/ollama.log" 2>&1 </dev/null & ); sleep 4; fi
     if ! pgrep -f "openclaw gateway run" >/dev/null; then ( export OLLAMA_API_KEY=ollama-local; setsid nohup openclaw gateway run --bind loopback --port "${AIO_GATEWAY_PORT:-18789}" >"$LOGS/gateway.log" 2>&1 </dev/null & ); fi
   else
     load_api_env
     if ! pgrep -f "openclaw gateway run" >/dev/null; then ( load_api_env; setsid nohup openclaw gateway run --bind loopback --port "${AIO_GATEWAY_PORT:-18789}" >"$LOGS/gateway.log" 2>&1 </dev/null & ); fi
   fi
-  echo "started (backend=$BACKEND). UI: http://127.0.0.1:${AIO_GATEWAY_PORT:-18789}/  (token: run 'aio token-path')"
+  echo "started (backend=$BACKEND engine=$ENGINE). UI: http://127.0.0.1:${AIO_GATEWAY_PORT:-18789}/  (token: aio token-path)"
 }
-stop() { pkill -f "openclaw gateway run"; pkill -f "cloudflared tunnel"; [ "$BACKEND" = local ] && pkill -x ollama; echo stopped; }
+stop() {
+  pkill -f "openclaw gateway run" 2>/dev/null || true
+  pkill -f "cloudflared tunnel" 2>/dev/null || true
+  pkill -f "airllm-server.py" 2>/dev/null || true
+  [ "${AIO_ENGINE:-llamacpp}" = llamacpp ] || [ "${AIO_BACKEND:-local}" = local ] && pkill -x ollama 2>/dev/null || true
+  # Always stop ollama on stop for simplicity when not carefully tracking
+  pkill -x ollama 2>/dev/null || true
+  echo stopped
+}
 status() {
-  echo "backend=${BACKEND} tier=${AIO_TIER:-?} model=${AIO_BASE_MODEL:-${AIO_API_MODEL:-?}}"
+  load_airllm_env
+  echo "backend=${BACKEND} engine=${ENGINE} tier=${AIO_TIER:-?} model=${AIO_BASE_MODEL:-${AIO_AIRLLM_MODEL:-${AIO_API_MODEL:-?}}}"
   pgrep -a ollama 2>/dev/null | head -1
+  pgrep -af "airllm-server.py" 2>/dev/null | head -1 | cut -c1-100
   pgrep -af "openclaw gateway run" | head -1 | cut -c1-100
-  ss -ltn 2>/dev/null | grep -E ":(11434|${AIO_GATEWAY_PORT:-18789})\b"
+  ss -ltn 2>/dev/null | grep -E ":(11434|${AIO_GATEWAY_PORT:-18789}|${AIO_AIRLLM_PORT:-8765})\b"
 }
 chat() {
   shift
+  load_airllm_env
   if [ "$BACKEND" = api ]; then load_api_env
+  elif [ "$ENGINE" = airllm ]; then export CUSTOM_API_KEY="${CUSTOM_API_KEY:-airllm-local}"
   else export OLLAMA_API_KEY=ollama-local; fi
   exec openclaw agent --agent main --session-id "${AIO_SESSION:-main}" --thinking off --message "$*"
 }

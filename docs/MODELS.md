@@ -1,36 +1,48 @@
-# Model tiers & backends
+# Model tiers & inference engines
 
-## Local tiers (default)
+## Engines
 
-| Tier | Ollama tag | Disk (approx) | System RAM | GPU VRAM notes | Flag |
-|---|---|---|---|---|---|
-| **8B** | `qwen3:8b-q4_K_M` | ~5.2 GB | **~8 GiB+** | Fits a **4 GB** card (GTX 1050 etc.) well; snappy | `--model 8b` |
-| **14B** | `qwen3:14b-q4_K_M` | ~9.3 GB | **~15 GiB+** | Needs ~9 GB VRAM or CPU+GPU split; OK on 16 GB RAM with swap | `--model 14b` |
-| **32B** | `qwen3:32b-q4_K_M` | ~20 GB | **~20 GiB+** (32 GB recommended) | 16+ GB VRAM ideal; will thrash on 16 GB RAM | `--model 32b` |
+| Engine | Flag | When to use | Speed on low-spec |
+|---|---|---|---|
+| **llama.cpp via Ollama** | `--engine llamacpp` (**DEFAULT**) | Everyday use, quantized GGUF, CPU, partial GPU offload | Best choice for low-spec |
+| **AirLLM** | `--engine airllm` | Optional: run **very large** HF models (e.g. 70B) on machines that cannot hold them in RAM | **Very slow** (often tens of seconds per token) — only if you accept that |
 
-Auto (`--auto`, or `-y` with no `--model`) also falls back to `qwen3:4b` / `qwen3:1.7b` on tiny machines.
+llama.cpp (through Ollama) stays the default because it is what makes 8B/14B usable on laptops. AirLLM is opt-in layer streaming from disk; it does **not** replace llama.cpp for normal work.
 
-Interactive install (no flags) shows a short menu of 8B / 14B / 32B with a recommendation for the current machine.
+```bash
+./install.sh -y --engine llamacpp --model 8b     # default path
+./install.sh -y --engine airllm --model 70b      # optional huge-model path
+```
+
+AirLLM config: copy `airllm.env.example` → `~/.allinone-ai/airllm.env`. Gated HF repos need `HF_TOKEN`. First AirLLM run downloads/splits the full HF checkpoint (70B bf16/fp16 is on the order of **~140 GB** disk) — far more disk than the Q4 GGUF.
+
+## Local tiers
+
+| Tier | llama.cpp / Ollama tag | Disk (GGUF Q4) | System RAM (llama.cpp) | Flag |
+|---|---|---|---|---|
+| **8B** | `qwen3:8b-q4_K_M` | ~5.2 GB | **~8 GiB+** | `--model 8b` |
+| **14B** | `qwen3:14b-q4_K_M` | ~9.3 GB | **~15 GiB+** | `--model 14b` |
+| **32B** | `qwen3:32b-q4_K_M` | ~20 GB | **~20 GiB+** | `--model 32b` |
+| **70B** | `llama3.3:70b-instruct-q4_K_M` | ~40–43 GB | **~40 GiB+** | `--model 70b` |
+
+Auto (`--auto`, or `-y` with no `--model`) picks among 8B/14B/32B/4B/1.7B by RAM — **never auto-selects 70B** (you must opt in).
+
+Interactive install shows `[1] 8B / [2] 14B / [3] 32B / [4] 70B / [A] auto`, then an engine menu (llamacpp vs AirLLM).
 
 ### Hardware examples
 
-* **HP Pavilion 16 GB RAM + GTX 1050 4 GB**: prefer **8B** for smooth replies. 14B will run (partial offload to the 4 GB GPU + system RAM) but will not feel snappy. 32B is not realistic.
-* **16 GB RAM, CPU only**: 14B works (~3–4 tok/s); 8B is much more responsive.
-* **32 GB+ RAM or 16+ GB VRAM**: 32B is usable.
-
-Coder alternate (`--with-coder`): Qwen2.5-Coder **7B** on small tiers / low RAM, **14B** otherwise. Only one large model fits in RAM at a time.
+* **HP Pavilion 16 GB + GTX 1050 4 GB**: use **8B + llamacpp**. 14B may limp along; **32B/70B are not realistic** on this laptop. AirLLM+70B would “run” but at tens of seconds per token and needs ~140 GB disk for the HF weights.
+* **16 GB RAM, CPU only**: 8B snappy; 14B usable but slow.
+* **32 GB+ / 16+ GB VRAM**: 32B via llamacpp is fine.
+* **64 GB+ RAM (or big GPU)**: 70B Q4 via llamacpp is the sane path. Prefer that over AirLLM when you have the RAM.
 
 ## API-key backend (optional)
 
-Off by default. Enables a hosted OpenAI-compatible endpoint instead of local Ollama:
+Still available and independent of the local engine:
 
 ```bash
 cp api-backend.env.example ~/.allinone-ai/api-backend.env
-# edit: AIO_API_BASE_URL, AIO_API_KEY, AIO_API_MODEL
-chmod 600 ~/.allinone-ai/api-backend.env
 ./install.sh -y --backend api
 ```
 
-Env vars `AIO_API_*` / `OPENAI_API_KEY` also work. Switch back with `./install.sh -y --backend local --model 8b`.
-
-**Safety:** the agent persona (SOUL / AGENTS) keeps the same guardrails in API mode — refuse harmful/illegal requests, no secrets in memory, no spyware. A hosted key does not remove those rules.
+Cannot combine `--backend api` with `--engine airllm`. Guardrails stay ON in every mode.

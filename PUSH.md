@@ -17,3 +17,6 @@ git push -u origin main
 Fill in the copyright holder in `LICENSE` before or right after the first push.
 
 **Do not commit:** `api-backend.env`, `ACCESS-TOKEN*`, `*.key`, keystores, model blobs, logs (already in `.gitignore`).
+
+Installers after clone support `--model 8b|14b|32b|70b` and `--engine llamacpp|airllm` (llamacpp default).
+Do not commit `airllm.env`, `api-backend.env`, or `airllm-venv/`.

@@ -60,3 +60,9 @@ local.properties
 modules/user/*
 !modules/user/.gitkeep
 !modules/user/README.md
+
+# AirLLM optional engine
+airllm.env
+**/airllm.env
+airllm-venv/
+**/airllm-venv/
