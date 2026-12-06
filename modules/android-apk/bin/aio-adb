@@ -1,0 +1,14 @@
+#!/bin/bash
+# aio-adb devices | install APK | log [PACKAGE] | crash | shot OUT.png | shell ...   (adb helpers; needs a device/emulator)
+# logcat helpers: `aio-adb log com.example.app` shows that app's log; `aio-adb crash` shows recent crashes/ANRs.
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-android-env"
+c=$1; shift
+case "$c" in
+  devices) adb devices -l ;;
+  install) adb install -r "$@" ;;
+  log) if [ -n "$1" ]; then PID=$(adb shell pidof "$1" | tr -d '\r'); adb logcat -d -v time ${PID:+--pid=$PID} | tail -${AIO_LOG_LINES:-200}; else adb logcat -d -v time | tail -${AIO_LOG_LINES:-200}; fi ;;
+  crash) adb logcat -d -b crash -v time | tail -${AIO_LOG_LINES:-100}; adb logcat -d -v time '*:E' | grep -E "ANR|FATAL|AndroidRuntime" | tail -30 ;;
+  shot) adb exec-out screencap -p > "${1:-$AIO_OUT/screen.png}" && echo "${1:-$AIO_OUT/screen.png}" ;;
+  shell) adb shell "$@" ;;
+  *) echo "usage: aio-adb {devices|install APK|log [PKG]|crash|shot [OUT]|shell CMD}"; exit 2 ;;
+esac

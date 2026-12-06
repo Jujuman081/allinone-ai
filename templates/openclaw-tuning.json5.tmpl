@@ -1,0 +1,23 @@
+// Applied by install.sh with: openclaw config patch --file <this> --replace-path models.providers.ollama.models
+// No secrets here. Tuned for CPU-only local models: small prompt, 1 concurrent run, thinking off.
+{
+  agents: { defaults: { experimental: { localModelLean: true }, thinkingDefault: "off", maxConcurrent: 1, subagents: { maxConcurrent: 1 } } },
+  update: { checkOnStart: false },
+  tools: {
+    profile: "minimal",
+    alsoAllow: ["read", "write", "edit", "exec", "process", "ls"],
+    deny: ["github_publish", "session_project", "openclaw", "agents_wait", "sessions_yield", "subagents", "dispatch_action", "apply_patch", "memory_search", "memory_get"]
+  },
+  models: { providers: { ollama: {
+    timeoutSeconds: 900,
+    maxTokens: 4096,
+    models: [ {
+      id: "@MODEL_TAG@:latest", name: "@MODEL_TAG@:latest",
+      reasoning: false, input: ["text"],
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+      contextWindow: 40960, contextTokens: @NUM_CTX@, maxTokens: 4096,
+      params: { num_ctx: @NUM_CTX@, keep_alive: "@KEEP_ALIVE@", thinking: false, think: false },
+      compat: { supportsTools: true, supportsUsageInStreaming: true }
+    } ]
+  } } }
+}

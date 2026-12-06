@@ -1,0 +1,13 @@
+#!/bin/bash
+# usage: aio-video OUT.mp4 [--voice "narration text"] IMG1 [IMG2 ...]
+# Assemble a slideshow video from images (+ optional local Piper narration) with ffmpeg. Each image ~4s (or spread over the narration).
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"
+OUT=$1; shift; NARR=""
+[ "$1" = "--voice" ] && { NARR=$2; shift 2; }
+[ $# -ge 1 ] || { echo "usage: aio-video OUT.mp4 [--voice TEXT] IMG..."; exit 2; }
+T=$(mktemp -d); i=0; DUR=4; AUD=()
+if [ -n "$NARR" ]; then W=$("$AIO_HOME/bin/jarvis-say" "$NARR" "$T/n.wav"); L=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$W"); DUR=$(python3 -c "print(max(2,round($L/$#+0.3,2)))"); AUD=(-i "$W" -shortest); fi
+for f in "$@"; do i=$((i+1)); echo "file '$(realpath "$f")'" >> "$T/l.txt"; echo "duration $DUR" >> "$T/l.txt"; done
+echo "file '$(realpath "${@: -1}")'" >> "$T/l.txt"
+ffmpeg -y -loglevel error -f concat -safe 0 -i "$T/l.txt" "${AUD[@]}" -vf "scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,format=yuv420p" -r 25 "$OUT" && echo "$OUT"
+rm -rf "$T"

@@ -1,0 +1,54 @@
+#!/bin/bash
+# allinone - control the local All-in-One AI stack (all services bind to 127.0.0.1 only)
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"; . "$AIO_HOME/env.sh"
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+LOGS="$AIO_HOME/logs"; mkdir -p "$LOGS"
+BACKEND="${AIO_BACKEND:-local}"
+
+# Load API key from git-ignored config when in API mode (never echo it)
+load_api_env() {
+  [ -f "$AIO_HOME/api-backend.env" ] && set -a && . "$AIO_HOME/api-backend.env" && set +a
+  [ -n "${AIO_API_KEY:-}" ] && export CUSTOM_API_KEY="$AIO_API_KEY"
+}
+
+start() {
+  if [ "$BACKEND" = local ]; then
+    if ! pgrep -x ollama >/dev/null; then ( . "$AIO_HOME/ollama-env.sh"; setsid nohup ollama serve >"$LOGS/ollama.log" 2>&1 </dev/null & ); sleep 4; fi
+    if ! pgrep -f "openclaw gateway run" >/dev/null; then ( export OLLAMA_API_KEY=ollama-local; setsid nohup openclaw gateway run --bind loopback --port "${AIO_GATEWAY_PORT:-18789}" >"$LOGS/gateway.log" 2>&1 </dev/null & ); fi
+  else
+    load_api_env
+    if ! pgrep -f "openclaw gateway run" >/dev/null; then ( load_api_env; setsid nohup openclaw gateway run --bind loopback --port "${AIO_GATEWAY_PORT:-18789}" >"$LOGS/gateway.log" 2>&1 </dev/null & ); fi
+  fi
+  echo "started (backend=$BACKEND). UI: http://127.0.0.1:${AIO_GATEWAY_PORT:-18789}/  (token: run 'aio token-path')"
+}
+stop() { pkill -f "openclaw gateway run"; pkill -f "cloudflared tunnel"; [ "$BACKEND" = local ] && pkill -x ollama; echo stopped; }
+status() {
+  echo "backend=${BACKEND} tier=${AIO_TIER:-?} model=${AIO_BASE_MODEL:-${AIO_API_MODEL:-?}}"
+  pgrep -a ollama 2>/dev/null | head -1
+  pgrep -af "openclaw gateway run" | head -1 | cut -c1-100
+  ss -ltn 2>/dev/null | grep -E ":(11434|${AIO_GATEWAY_PORT:-18789})\b"
+}
+chat() {
+  shift
+  if [ "$BACKEND" = api ]; then load_api_env
+  else export OLLAMA_API_KEY=ollama-local; fi
+  exec openclaw agent --agent main --session-id "${AIO_SESSION:-main}" --thinking off --message "$*"
+}
+case "$1" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop; sleep 2; start ;;
+  status) status ;;
+  chat) chat "$@" ;;
+  say) shift; "$AIO_HOME/bin/jarvis-say" "$@" ;;
+  listen) shift; "$AIO_HOME/bin/jarvis-listen" "$@" ;;
+  token-path) echo "$AIO_HOME/ACCESS-TOKEN.txt" ;;
+  approve) export OLLAMA_API_KEY=ollama-local; openclaw devices list; echo "approve with: openclaw devices approve <requestId>" ;;
+  tunnel) exec "$AIO_HOME/bin/aio-tunnel" ;;
+  modules) shift; "$AIO_HOME/bin/aio-registry" list "$@" ;;
+  test) shift; "$AIO_HOME/bin/aio-registry" test "$@" ;;
+  new-module) shift; "$AIO_HOME/bin/aio-registry" new "$@" ;;
+  sync) "$AIO_HOME/bin/aio-registry" sync ;;
+  memory) shift; "$AIO_HOME/bin/aio-memory" "$@" ;;
+  *) echo "usage: aio {start|stop|restart|status|chat \"msg\"|modules|test [NAME]|new-module NAME [--script F ...]|memory add|search|list|sync|say|listen|token-path|approve|tunnel}"; exit 2 ;;
+esac

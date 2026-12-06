@@ -1,0 +1,6 @@
+#!/bin/sh
+# aio-bundletool ... (Google bundletool wrapper). .aab -> .apks:
+#   aio-bundletool build-apks --bundle=app.aab --output=app.apks [--mode=universal] [--ks=KEYSTORE --ks-pass=pass:... --ks-key-alias=...]
+# install: aio-bundletool install-apks --apks=app.apks
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-android-env"
+exec java -jar "$(ls $AIO_JARS/bundletool-all-*.jar | tail -1)" "$@"

@@ -1,0 +1,6 @@
+# shared env, sourced by the helper scripts. Written/updated by install.sh in $AIO_HOME/env.sh
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"
+[ -f "$AIO_HOME/env.sh" ] && . "$AIO_HOME/env.sh"
+AIO_TOOLS="${AIO_TOOLS:-$AIO_HOME/tools}"
+AIO_OUT="${AIO_OUT:-$HOME/allinone-output}"
+mkdir -p "$AIO_OUT" 2>/dev/null

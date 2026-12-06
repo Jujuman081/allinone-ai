@@ -1,0 +1,9 @@
+{
+  "name": "faceswap",
+  "description": "FaceFusion face swap (CPU, headless) for the owner's own, consented or synthetic images. Built-in content safeguards stay on.",
+  "version": "1.0.0", "depends": [], "default": false, "heavy": true,
+  "apt": ["git", "python3-venv", "ffmpeg"], "brew": ["git", "ffmpeg"],
+  "install": "install.sh", "skills": ["facefusion"], "commands": ["aio-facefusion"],
+  "test": "test.sh",
+  "use_when": "swap a face in an image/video using consented or synthetic images"
+}

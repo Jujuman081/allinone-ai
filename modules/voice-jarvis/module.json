@@ -1,0 +1,10 @@
+{
+  "name": "voice-jarvis",
+  "description": "Local voice: Piper TTS (British male voice) and faster-whisper STT, plus the Jarvis persona.",
+  "version": "1.0.0", "depends": [], "default": true, "heavy": false,
+  "apt": ["ffmpeg", "python3-venv"], "brew": ["ffmpeg"],
+  "install": "install.sh", "skills": ["jarvis-voice"], "commands": ["jarvis-say", "jarvis-listen"],
+  "options": {"AIO_WHISPER_MODEL": "base.en (default) or small.en"},
+  "test": "test.sh",
+  "use_when": "speak a reply, transcribe audio/voice notes"
+}

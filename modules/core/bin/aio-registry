@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""aio-registry - module registry / router builder for the All-in-One AI brain.
+  aio-registry list [--json]          installed + available modules
+  aio-registry mark NAME | unmark NAME   record module as installed / removed
+  aio-registry sync                   copy installed modules' skills into OpenClaw's workspace and regenerate the router (AGENTS.md)
+  aio-registry test [NAME|--all]      run module tests
+  aio-registry new NAME [--description D] [--use-when U] [--usage U] [--script PATH] [--test-cmd CMD] [--depends a,b]
+                                      package a working script/tool as a new module under modules/user/ , test it, register it
+Everything is local; nothing is downloaded."""
+import os, sys, re, json, shutil, subprocess, argparse, time, glob
+
+def load_env():
+    home = os.environ.get("AIO_HOME", os.path.expanduser("~/.allinone-ai"))
+    env = {"AIO_HOME": home}
+    p = os.path.join(home, "env.sh")
+    if os.path.exists(p):
+        for l in open(p):
+            m = re.match(r'export (\w+)="?([^"\n]*)"?', l.strip())
+            if m: env.setdefault(m.group(1), m.group(2))
+    for k, v in env.items(): os.environ.setdefault(k, v)
+    return env
+ENV = load_env()
+HOME = ENV["AIO_HOME"]; REPO = os.environ.get("AIO_REPO") or os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "..", ".."))
+USER_DIR = os.environ.get("AIO_USER_MODULES", os.path.join(REPO, "modules", "user"))
+STATE = os.path.join(HOME, "installed-modules.json")
+WORK = os.environ.get("AIO_WORKSPACE") or os.path.expanduser("~/.openclaw/workspace")
+MANAGED = os.path.join(HOME, "managed-skills.json")
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,30}$")
+
+def discover():
+    mods = {}
+    for base, kind in ((os.path.join(REPO, "modules"), "builtin"), (USER_DIR, "user")):
+        for d in sorted(glob.glob(os.path.join(base, "*", "module.json"))):
+            mdir = os.path.dirname(d); n = os.path.basename(mdir)
+            if n.startswith("_") or (kind == "builtin" and n == "user"): continue
+            try: m = json.load(open(d))
+            except Exception as e: print(f"warn: bad manifest {d}: {e}", file=sys.stderr); continue
+            m["_dir"] = mdir; m["_kind"] = kind; mods[m.get("name", n)] = m
+    return mods
+def state():
+    try: return json.load(open(STATE))
+    except Exception: return {}
+def save_state(s): os.makedirs(HOME, exist_ok=True); json.dump(s, open(STATE, "w"), indent=1)
+
+def cmd_list(a):
+    mods = discover(); st = state(); rows = []
+    for n, m in mods.items(): rows.append({"name": n, "installed": n in st, "kind": m["_kind"], "heavy": m.get("heavy", False), "depends": m.get("depends", []), "description": m.get("description", ""), "skills": m.get("skills", [])})
+    if a.json: print(json.dumps(rows, indent=1)); return
+    for r in rows: print(f"[{'x' if r['installed'] else ' '}] {r['name']:<20} {r['kind']:<8} {'(heavy) ' if r['heavy'] else ''}{r['description'][:90]}")
+
+def cmd_mark(a, on=True):
+    st = state(); mods = discover()
+    if on:
+        if a.name not in mods: sys.exit(f"unknown module {a.name}")
+        st[a.name] = {"path": mods[a.name]["_dir"], "version": mods[a.name].get("version", "0"), "ts": int(time.time())}
+    else: st.pop(a.name, None)
+    save_state(st); print(("marked " if on else "unmarked ") + a.name)
+
+ROUTER_FALLBACK = "# AGENTS.md\nYou are JARVIS, the central assistant. Installed modules:\n{{MODULES}}\n"
+def cmd_sync(a=None):
+    mods = discover(); st = state(); inst = [n for n in st if n in mods]
+    tmpl_path = os.path.join(REPO, "templates", "workspace", "AGENTS.md.tmpl")
+    tmpl = open(tmpl_path).read() if os.path.exists(tmpl_path) else ROUTER_FALLBACK
+    lines = []
+    for n in inst:
+        m = mods[n]; sk = ", ".join(m.get("skills", [])) or "-"
+        lines.append(f"- **{n}**: {m.get('use_when') or m.get('description','')} (skills: {sk})")
+    text = tmpl.replace("{{MODULES}}", "\n".join(lines))
+    os.makedirs(os.path.join(WORK, "skills"), exist_ok=True)
+    open(os.path.join(WORK, "AGENTS.md"), "w").write(text)
+    try: old = json.load(open(MANAGED))
+    except Exception: old = []
+    new = []
+    for n in inst:
+        for s in mods[n].get("skills", []):
+            src = os.path.join(mods[n]["_dir"], "skills", s, "SKILL.md")
+            if os.path.exists(src):
+                dst = os.path.join(WORK, "skills", s); os.makedirs(dst, exist_ok=True); shutil.copy(src, os.path.join(dst, "SKILL.md")); new.append(s)
+    for s in set(old) - set(new): shutil.rmtree(os.path.join(WORK, "skills", s), ignore_errors=True)
+    json.dump(sorted(set(new)), open(MANAGED, "w"))
+    print(f"synced {len(inst)} modules, {len(set(new))} skills -> {WORK} (router regenerated)")
+
+def run_test(n, m):
+    t = os.path.join(m["_dir"], m.get("test", "test.sh"))
+    if not os.path.exists(t): return None, "no test"
+    env = dict(os.environ, AIO_HOME=HOME, AIO_REPO=REPO)
+    r = subprocess.run(["bash", t], capture_output=True, text=True, env=env, timeout=1800)
+    return r.returncode == 0, (r.stdout + r.stderr).strip().splitlines()[-1:] or [""]
+def cmd_test(a):
+    mods = discover(); st = state(); names = [x for x in mods if x in st] if (a.all or not a.name) else [a.name]; bad = 0
+    for n in names:
+        if n not in mods: sys.exit(f"unknown module {n}")
+        ok, tail = run_test(n, mods[n]); print(f"{'PASS' if ok else 'SKIP' if ok is None else 'FAIL'}  {n}  {tail[0] if tail else ''}"); bad += (ok is False)
+    sys.exit(1 if bad else 0)
+
+def sub(s, d):
+    for k, v in d.items(): s = s.replace(k, v)
+    return s
+def install_bins(mdir):
+    b = os.path.join(mdir, "bin"); lb = os.path.expanduser("~/.local/bin"); os.makedirs(lb, exist_ok=True); os.makedirs(os.path.join(HOME, "bin"), exist_ok=True)
+    for f in glob.glob(os.path.join(b, "*")):
+        if os.path.isfile(f):
+            dst = os.path.join(HOME, "bin", os.path.basename(f)); shutil.copy(f, dst); os.chmod(dst, 0o755)
+            link = os.path.join(lb, os.path.basename(f))
+            if os.path.islink(link) or not os.path.exists(link):
+                try: os.remove(link)
+                except FileNotFoundError: pass
+                os.symlink(dst, link)
+def cmd_new(a):
+    if not NAME_RE.match(a.name): sys.exit("name must match [a-z0-9][a-z0-9-]{1,30}")
+    mods = discover()
+    if a.name in mods: sys.exit(f"module '{a.name}' already exists")
+    tdir = os.path.join(REPO, "modules", "_template"); mdir = os.path.join(USER_DIR, a.name)
+    cmds = [os.path.basename(f) for m in mods.values() for f in glob.glob(os.path.join(m["_dir"], "bin", "*"))]
+    cmdname = a.name
+    if cmdname in cmds or shutil.which(cmdname) and not os.path.exists(os.path.join(HOME, "bin", cmdname)): sys.exit(f"command name '{cmdname}' collides with an existing command; choose another module name")
+    desc = a.description or f"User module {a.name}"; use = getattr(a,"use_when",None) or desc; usage = a.usage or f"Run `{cmdname} --help` with exec."
+    d = {"__NAME__": a.name, "__DESC__": desc.replace('"', "'"), "__USE_WHEN__": use.replace('"', "'"), "__USAGE__": usage, "__DEPENDS__": json.dumps([x for x in (a.depends or "").split(",") if x]), "__CMD__": cmdname}
+    os.makedirs(os.path.join(mdir, "bin"), exist_ok=True); os.makedirs(os.path.join(mdir, "skills", a.name), exist_ok=True)
+    open(os.path.join(mdir, "module.json"), "w").write(sub(open(os.path.join(tdir, "module.json.tmpl")).read(), d))
+    open(os.path.join(mdir, "skills", a.name, "SKILL.md"), "w").write(sub(open(os.path.join(tdir, "SKILL.md.tmpl")).read(), d))
+    open(os.path.join(mdir, "install.sh"), "w").write(sub(open(os.path.join(tdir, "install.sh.tmpl")).read(), d)); os.chmod(os.path.join(mdir, "install.sh"), 0o755)
+    binp = os.path.join(mdir, "bin", cmdname)
+    if a.script:
+        if not os.path.isfile(a.script): sys.exit("script not found")
+        shutil.copy(a.script, binp)
+    else: open(binp, "w").write(sub(open(os.path.join(tdir, "bin", "TEMPLATE.tmpl")).read(), d))
+    os.chmod(binp, 0o755)
+    first = open(binp, errors="ignore").readline()
+    if a.script and not first.startswith("#!"): print("note: script has no shebang; add one (e.g. #!/usr/bin/env bash or python3)")
+    tc = getattr(a,"test_cmd",None)
+    if not tc:
+        ext = os.path.splitext(a.script or "")[1]
+        tc = f'python3 -m py_compile "$AIO_HOME/bin/{cmdname}"' if ext == ".py" or "python" in first else f'bash -n "$AIO_HOME/bin/{cmdname}"' if ("bash" in first or "sh" in first) else f'test -x "$AIO_HOME/bin/{cmdname}"'
+    open(os.path.join(mdir, "test.sh"), "w").write(sub(open(os.path.join(tdir, "test.sh.tmpl")).read(), dict(d, **{"__TEST_CMD__": tc}))); os.chmod(os.path.join(mdir, "test.sh"), 0o755)
+    open(os.path.join(mdir, "README.md"), "w").write(f"# {a.name}\n\n{desc}\n\nUsage: {usage}\n\nGenerated by `aio new-module` on {time.strftime('%Y-%m-%d')}.\n")
+    # install bins first so the test runs against the installed copy, then test, then register
+    install_bins(mdir)
+    mods = discover(); ok, tail = run_test(a.name, mods[a.name])
+    if not ok:
+        print(f"TEST FAILED for new module '{a.name}': {' '.join(tail)}\nModule kept as a draft in {mdir} (NOT registered). Fix {os.path.join(mdir,'bin',cmdname)} / test.sh, then run: aio-registry test {a.name} && aio-registry mark {a.name} && aio-registry sync")
+        sys.exit(1)
+    st = state(); st[a.name] = {"path": mdir, "version": "0.1.0", "ts": int(time.time())}; save_state(st); cmd_sync()
+    print(f"module '{a.name}' created, tested and registered: {mdir}\nThe brain knows it from now on (command: {cmdname}).")
+
+def main():
+    ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="c", required=True)
+    p = sp.add_parser("list"); p.add_argument("--json", action="store_true")
+    for n in ("mark", "unmark"): sp.add_parser(n).add_argument("name")
+    sp.add_parser("sync")
+    p = sp.add_parser("test"); p.add_argument("name", nargs="?"); p.add_argument("--all", action="store_true")
+    p = sp.add_parser("new"); p.add_argument("name")
+    for o in ("description", "use-when", "usage", "script", "test-cmd", "depends"): p.add_argument("--" + o)
+    a = ap.parse_args()
+    {"list": cmd_list, "mark": lambda x: cmd_mark(x, True), "unmark": lambda x: cmd_mark(x, False), "sync": cmd_sync, "test": cmd_test, "new": cmd_new}[a.c](a)
+if __name__ == "__main__": main()

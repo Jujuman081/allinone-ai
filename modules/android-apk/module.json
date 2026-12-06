@@ -1,0 +1,12 @@
+{
+  "name": "android-apk",
+  "description": "Build, open, modify, merge, sign and debug Android APKs: Flutter+Android SDK/NDK+JDK17, apktool, smali/baksmali, APKEditor, bundletool, zipalign/apksigner, adb.",
+  "version": "1.0.0", "depends": ["reverse-engineering"], "default": false, "heavy": true,
+  "apt": ["unzip", "git", "xz-utils"], "brew": ["git"],
+  "install": "install.sh",
+  "skills": ["android-build", "apk-modify", "apk-bundles", "adb-debug"],
+  "commands": ["aio-flutter-build", "aio-apk-modify", "aio-apk-sign", "aio-keystore", "aio-apkeditor", "aio-bundletool", "aio-smali", "aio-baksmali", "aio-adb"],
+  "options": {"AIO_ANDROID_SDK": "reuse an existing Android SDK dir", "AIO_FLUTTER": "reuse an existing Flutter dir"},
+  "test": "test.sh",
+  "use_when": "build Flutter/Android apps, rename/modify/re-sign APKs, merge .apks/.xapk/.apkm, .aab to .apks, adb logcat"
+}

@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""aio-memory - persistent local memory shared by all modules (SQLite, no network).
+usage:
+  aio-memory add "fact or note" [--tag TAG] [--module NAME]
+  aio-memory search "keywords" [-n 8]
+  aio-memory list [-n 20] [--tag TAG]
+  aio-memory forget ID
+  aio-memory export            (prints all as JSON)
+DB: $AIO_MEMORY_DB or ~/.allinone-ai/memory/memory.db . Never store passwords/tokens/keys here."""
+import os, sys, re, json, sqlite3, time, argparse
+DB = os.environ.get("AIO_MEMORY_DB") or os.path.join(os.environ.get("AIO_HOME", os.path.expanduser("~/.allinone-ai")), "memory", "memory.db")
+os.makedirs(os.path.dirname(DB), exist_ok=True)
+SECRET = re.compile(r'(?i)(password|passwd|secret|api[_-]?key|token|private key)\s*[:=]|AIza[0-9A-Za-z_\-]{30,}|\b(sk|ghp|xox[bp])[-_][0-9A-Za-z-]{16,}')
+def conn():
+    c = sqlite3.connect(DB); c.execute("CREATE TABLE IF NOT EXISTS mem(id INTEGER PRIMARY KEY, ts REAL, text TEXT, tag TEXT, module TEXT)"); return c
+def main():
+    ap = argparse.ArgumentParser(add_help=True); ap.add_argument("cmd", choices=["add", "search", "list", "forget", "export"]); ap.add_argument("arg", nargs="?")
+    ap.add_argument("--tag", default=""); ap.add_argument("--module", default=""); ap.add_argument("-n", type=int, default=0)
+    a = ap.parse_args(); c = conn()
+    if a.cmd == "add":
+        if not a.arg: sys.exit("nothing to add")
+        if SECRET.search(a.arg): sys.exit("refused: looks like a secret/credential - not stored")
+        cur = c.execute("INSERT INTO mem(ts,text,tag,module) VALUES(?,?,?,?)", (time.time(), a.arg.strip(), a.tag, a.module)); c.commit(); print(f"remembered #{cur.lastrowid}")
+    elif a.cmd == "search":
+        words = [w.lower() for w in re.findall(r"\w+", a.arg or "") if len(w) > 2]
+        rows = c.execute("SELECT id,ts,text,tag,module FROM mem").fetchall(); scored = []
+        for r in rows:
+            t = (r[2] + " " + r[3] + " " + r[4]).lower(); s = sum(t.count(w) for w in words)
+            if s: scored.append((s, r[1], r))
+        for s, _, r in sorted(scored, reverse=True)[: a.n or 8]: print(f"#{r[0]} [{r[3] or '-'}] {r[2]}")
+        if not scored: print("(no matches)")
+    elif a.cmd == "list":
+        q = "SELECT id,text,tag FROM mem" + (" WHERE tag=?" if a.tag else "") + " ORDER BY ts DESC LIMIT ?"
+        for r in c.execute(q, ((a.tag,) if a.tag else ()) + (a.n or 20,)): print(f"#{r[0]} [{r[2] or '-'}] {r[1]}")
+    elif a.cmd == "forget":
+        c.execute("DELETE FROM mem WHERE id=?", (int(a.arg),)); c.commit(); print("forgotten")
+    else:
+        print(json.dumps([dict(zip(("id", "ts", "text", "tag", "module"), r)) for r in c.execute("SELECT * FROM mem")], indent=1))
+main()

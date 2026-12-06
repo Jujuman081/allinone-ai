@@ -1,0 +1,6 @@
+#!/bin/sh
+# usage: jarvis-say "text" [out.wav]   Local Piper TTS (en_GB-alan-medium). Prints the wav path.
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"
+OUT=${2:-$AIO_OUT/voice/say-$(date +%s).wav}; mkdir -p "$(dirname "$OUT")"
+VOICE=${AIO_PIPER_VOICE:-$AIO_TOOLS/piper-voices/en_GB-alan-medium.onnx}
+printf '%s' "$1" | "$AIO_TOOLS/voice-venv/bin/python" -m piper -m "$VOICE" -f "$OUT" >/dev/null 2>&1 && echo "$OUT"

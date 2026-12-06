@@ -1,0 +1,62 @@
+# secrets / access / API keys
+ACCESS-TOKEN*
+*.token
+*token*.txt
+.env
+.env.*
+*.pem
+*.key
+api-backend.env
+**/api-backend.env
+openclaw.json
+openclaw.json.*
+auth-profiles*
+credentials*
+# runtime state, logs, tunnels
+*.log
+tunnel-url.txt
+tunnel*.log
+live.log
+memtrace*
+*.pid
+# models and big downloads
+*.gguf
+*.onnx
+*.safetensors
+*.bin
+*.part
+models/
+blobs/
+tools/
+.ollama/
+.openclaw/
+# outputs / samples
+re-output/
+re-samples/
+output/
+# python / node
+__pycache__/
+*.pyc
+venv/
+.venv/
+*-venv/
+node_modules/
+.DS_Store
+
+# android signing material
+*.keystore
+*.jks
+*.p12
+keystores/
+key.properties
+local.properties
+*.apk
+*.aab
+*.apks
+*.xapk
+*.apkm
+
+# user-generated modules (kept local by default)
+modules/user/*
+!modules/user/.gitkeep
+!modules/user/README.md

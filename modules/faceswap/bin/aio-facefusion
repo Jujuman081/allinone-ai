@@ -1,0 +1,17 @@
+#!/bin/bash
+# usage: aio-facefusion SOURCE_FACE_IMG TARGET_IMG_OR_VIDEO [OUTPUT]
+# Headless FaceFusion face swap on CPU. Built-in content safeguards stay ON (never patched out).
+# Use only your own / consented / synthetic images. Unloads the Ollama model first to free RAM.
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"
+SRC=$1; TGT=$2; [ -f "$SRC" ] && [ -f "$TGT" ] || { echo "usage: aio-facefusion SOURCE TARGET [OUTPUT]"; exit 2; }
+EXT="${TGT##*.}"; OUT=${3:-$AIO_OUT/faceswap/swap-$(date +%s).$EXT}; mkdir -p "$(dirname "$OUT")"
+# free RAM: unload the local LLM (it reloads automatically on the next chat)
+for m in $(curl -s 127.0.0.1:11434/api/ps 2>/dev/null | python3 -c "import json,sys;print(' '.join(x['name'] for x in json.load(sys.stdin)['models']))" 2>/dev/null); do
+  curl -s 127.0.0.1:11434/api/generate -d "{\"model\":\"$m\",\"keep_alive\":0}" >/dev/null 2>&1
+done
+sleep 2
+cd "$AIO_TOOLS/facefusion" || exit 1
+"$AIO_TOOLS/facefusion-venv/bin/python" facefusion.py headless-run \
+  --processors face_swapper --face-swapper-model inswapper_128 \
+  --execution-providers cpu --execution-thread-count 4 \
+  -s "$SRC" -t "$TGT" -o "$OUT" && echo "$OUT"

@@ -1,0 +1,13 @@
+{
+  "name": "reverse-engineering",
+  "description": "Static reverse engineering from the CLI: jadx, apktool, radare2, binwalk, binutils (Ghidra headless optional).",
+  "version": "1.0.0", "depends": [], "default": true, "heavy": false,
+  "apt": ["binutils", "file", "xxd", "unzip", "binwalk", "default-jre-headless"],
+  "brew": ["binutils", "binwalk", "radare2", "openjdk", "jadx", "apktool"],
+  "install": "install.sh",
+  "skills": ["jadx", "apktool", "radare2", "binwalk", "binutils-basics"],
+  "commands": ["jadx", "apktool", "r2", "binwalk", "objdump"],
+  "options": {"AIO_GHIDRA": "set to 1 to also install Ghidra headless (~600 MB)"},
+  "test": "test.sh",
+  "use_when": "decompile APK/DEX/JAR, inspect binaries or firmware, strings/disassembly"
+}

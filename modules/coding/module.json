@@ -1,0 +1,9 @@
+{
+  "name": "coding",
+  "description": "Write, edit, run and test code; general problem solving workflow.",
+  "version": "1.0.0", "depends": [], "default": true, "heavy": false,
+  "apt": [], "brew": [],
+  "install": "install.sh", "skills": ["coding", "problem-solving"], "commands": [],
+  "test": "test.sh",
+  "use_when": "programming tasks, debugging, scripts, planning and solving problems"
+}

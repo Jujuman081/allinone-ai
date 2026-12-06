@@ -1,0 +1,6 @@
+#!/bin/bash
+# aio-flutter-build PROJECT_DIR [debug|release]  - build an APK from a Flutter project. Unloads the local LLM first (Gradle needs RAM).
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-android-env"
+P=${1:-.}; MODE=${2:-release}; [ -f "$P/pubspec.yaml" ] || { echo "usage: aio-flutter-build PROJECT_DIR [debug|release]  (no pubspec.yaml found)"; exit 2; }
+for m in $(curl -s 127.0.0.1:11434/api/ps 2>/dev/null | python3 -c "import json,sys;print(' '.join(x['name'] for x in json.load(sys.stdin)['models']))" 2>/dev/null); do curl -s 127.0.0.1:11434/api/generate -d "{\"model\":\"$m\",\"keep_alive\":0}" >/dev/null; done
+cd "$P" && flutter pub get && flutter build apk --$MODE ${AIO_FLUTTER_ARGS:-} && ls -la build/app/outputs/flutter-apk/*.apk

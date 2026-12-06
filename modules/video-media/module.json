@@ -1,0 +1,9 @@
+{
+  "name": "video-media",
+  "description": "Drama/film/series script writing and simple video assembly (ffmpeg slideshow + local narration).",
+  "version": "1.0.0", "depends": ["voice-jarvis"], "default": true, "heavy": false,
+  "apt": ["ffmpeg"], "brew": ["ffmpeg"],
+  "install": "install.sh", "skills": ["script-writing", "video-maker"], "commands": ["aio-video"],
+  "test": "test.sh",
+  "use_when": "write scripts/stories/drama, make an explainer or slideshow video with narration"
+}

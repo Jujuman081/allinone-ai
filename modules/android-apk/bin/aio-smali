@@ -1,0 +1,4 @@
+#!/bin/sh
+# aio-smali ...  (smali/baksmali jar wrapper)  e.g.  aio-baksmali d classes.dex -o out/   |   aio-smali a out/ -o classes.dex
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-android-env"
+exec java -jar "$(ls $AIO_JARS/smali-*.jar | tail -1)" "$@"

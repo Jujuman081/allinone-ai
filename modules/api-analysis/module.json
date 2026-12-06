@@ -1,0 +1,9 @@
+{
+  "name": "api-analysis",
+  "description": "Map APIs, endpoints, hosts, keys and architecture of an APK or code folder (static analysis + optional local-LLM summary).",
+  "version": "1.0.0", "depends": ["reverse-engineering"], "default": true, "heavy": false,
+  "apt": [], "brew": [],
+  "install": "install.sh", "skills": ["api-map"], "commands": ["aio-api-map"],
+  "test": "test.sh",
+  "use_when": "explain how an app/codebase works, list its endpoints/hosts/keys/permissions, architecture summary"
+}

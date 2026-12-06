@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""aio-api-map - map the APIs/endpoints and architecture of an APK or a code folder (static analysis, local only).
+
+usage: aio-api-map TARGET [--out DIR] [--llm] [--show-secrets] [--no-decompile-if-exists]
+  TARGET   .apk file (decompiled with jadx) or a source folder (or an existing jadx output folder)
+  --llm    also ask the local Ollama model for a plain-English architecture summary (nothing leaves the machine)
+  --show-secrets  print full secret values (default: masked, e.g. AIza****Xy). Findings stay on this machine.
+Writes REPORT.md + findings.json under --out (default ~/allinone-output/api-map/<name>/).
+"""
+import os, re, sys, json, subprocess, collections, shutil, urllib.request, argparse, xml.etree.ElementTree as ET
+
+AIO_OUT = os.environ.get("AIO_OUT", os.path.expanduser("~/allinone-output"))
+TEXT_EXT = {".java",".kt",".kts",".smali",".xml",".json",".js",".ts",".tsx",".jsx",".py",".go",".rs",".rb",".php",".cs",".swift",".m",".h",".c",".cc",".cpp",".dart",".gradle",".properties",".yaml",".yml",".toml",".txt",".proto",".html",".env",".cfg",".conf",".ini",".sh",".sql",".md"}
+SKIP_DIRS = {".git","node_modules","build","dist",".dart_tool","__pycache__",".gradle","venv",".venv","Pods","target"}
+URL_RE = re.compile(r'''\b(?:https?|wss?|grpcs?)://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]{4,200}''')
+NOISE_HOSTS = ("schemas.android.com","www.w3.org","xmlpull.org","apache.org","example.com","localhost","developer.android.com","android.com/apk","schema.org","ns.adobe.com","java.sun.com","www.google.com/dtd","json-schema.org","creativecommons.org")
+RETRO_RE = re.compile(r'@(GET|POST|PUT|DELETE|PATCH|HEAD|OPTIONS)\(\s*(?:value\s*=\s*)?"([^"]*)"')
+RETRO_HTTP_RE = re.compile(r'@HTTP\([^)]*method\s*=\s*"(\w+)"[^)]*path\s*=\s*"([^"]*)"')
+BASEURL_RE = re.compile(r'(?:baseUrl|base_url|BASE_URL|API_URL|apiUrl|API_BASE|SERVER_URL|ENDPOINT|endpoint)\s*[\(=:,]\s*"(https?://[^"]+)"')
+ROUTE_RES = [
+ ("express", re.compile(r'\b(?:app|router)\.(get|post|put|delete|patch|use)\(\s*[\'"`]([^\'"`]+)[\'"`]')),
+ ("flask/fastapi", re.compile(r'@\w+\.(route|get|post|put|delete|patch)\(\s*[\'"]([^\'"]+)[\'"]')),
+ ("spring", re.compile(r'@(Get|Post|Put|Delete|Patch|Request)Mapping\(\s*(?:value\s*=\s*)?\{?\s*"([^"]+)"')),
+ ("go", re.compile(r'\b(?:HandleFunc|Handle|GET|POST|PUT|DELETE)\(\s*"([^"]+)"')),
+ ("laravel/rails", re.compile(r'\bRoute::(get|post|put|delete|patch)\(\s*[\'"]([^\'"]+)[\'"]')),
+]
+CLIENT_RES = [
+ ("fetch", re.compile(r'\bfetch\(\s*[`\'"]([^`\'"]+)')),
+ ("axios", re.compile(r'\baxios\.(get|post|put|delete|patch)\(\s*[`\'"]([^`\'"]+)')),
+ ("requests", re.compile(r'\brequests\.(get|post|put|delete|patch)\(\s*f?[\'"]([^\'"]+)')),
+ ("dart-http", re.compile(r'\bhttp\.(get|post|put|delete|patch)\(\s*Uri\.parse\(\s*[\'"]([^\'"]+)')),
+ ("dio", re.compile(r'\bdio\.(get|post|put|delete|patch)\(\s*[\'"]([^\'"]+)')),
+]
+SECRET_RES = [
+ ("Google/Firebase API key", re.compile(r'\bAIza[0-9A-Za-z_\-]{35}\b')),
+ ("AWS access key id", re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')),
+ ("Slack token", re.compile(r'\bxox[abprs]-[0-9A-Za-z-]{10,}\b')),
+ ("GitHub token", re.compile(r'\bgh[pousr]_[0-9A-Za-z]{30,}\b')),
+ ("Stripe key", re.compile(r'\b[sr]k_(?:live|test)_[0-9A-Za-z]{16,}\b')),
+ ("Private key block", re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH |)PRIVATE KEY-----')),
+ ("JWT", re.compile(r'\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b')),
+ ("Hardcoded api key/secret/token", re.compile(r'(?i)\b(?:api[_-]?key|apikey|secret|client[_-]?secret|access[_-]?token|auth[_-]?token|password)\b["\']?\s*[:=]\s*["\']([A-Za-z0-9_\-./+=]{12,80})["\']')),
+]
+GRPC_RE = re.compile(r'ManagedChannelBuilder\s*\.\s*for(?:Address|Target)\(\s*"?([^",)]*)"?(?:\s*,\s*(\d+))?|import io\.grpc|\.proto\b|grpc')
+
+def mask(v, show):
+    if show or len(v) < 10: return v
+    return v[:4] + "*" * min(12, len(v) - 6) + v[-2:]
+
+def walk(root):
+    for d, dirs, files in os.walk(root):
+        dirs[:] = [x for x in dirs if x not in SKIP_DIRS and not re.match(r'values-[a-z]{2}(-r[A-Z]{2})?$|values-b\+', x)]  # skip translated string folders
+        for f in files:
+            p = os.path.join(d, f)
+            if os.path.splitext(f)[1].lower() in TEXT_EXT or f in ("Dockerfile","Makefile"):
+                try:
+                    if os.path.getsize(p) < 2_000_000: yield p
+                except OSError: pass
+
+def decompile(apk, out):
+    jd = os.path.join(out, "jadx")
+    if os.path.isdir(os.path.join(jd, "sources")) and "--no-decompile-if-exists" in sys.argv: return jd
+    print(f"[aio-api-map] decompiling {apk} with jadx (this can take a while)...", file=sys.stderr)
+    subprocess.run(["jadx", "-d", jd, "--threads-count", "2", "--show-bad-code", apk], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return jd
+
+def manifest_info(root):
+    info = {}
+    cands = [p for p in (os.path.join(root, "resources", "AndroidManifest.xml"), os.path.join(root, "AndroidManifest.xml")) if os.path.isfile(p)]
+    if not cands: return info
+    try:
+        t = ET.parse(cands[0]).getroot(); A = "{http://schemas.android.com/apk/res/android}"
+        info["package"] = t.get("package")
+        info["permissions"] = sorted(e.get(A + "name") for e in t.iter("uses-permission"))
+        app = t.find("application")
+        if app is not None:
+            info["usesCleartextTraffic"] = app.get(A + "usesCleartextTraffic")
+            info["networkSecurityConfig"] = app.get(A + "networkSecurityConfig")
+            comps = {}
+            for kind in ("activity", "service", "receiver", "provider"):
+                comps[kind] = [(e.get(A + "name"), e.get(A + "exported"), any(i.find("action") is not None for i in e.iter("intent-filter"))) for e in app.iter(kind)]
+            info["components"] = comps
+            launcher = []
+            for e in list(app.iter("activity")) + list(app.iter("activity-alias")):
+                for i in e.iter("intent-filter"):
+                    if any(c.get(A + "name") == "android.intent.category.LAUNCHER" for c in i.iter("category")): launcher.append(e.get(A + "name"))
+            info["launcher"] = launcher
+    except Exception as ex: info["error"] = str(ex)
+    return info
+
+def analyze(root, show):
+    F = collections.defaultdict(list); langs = collections.Counter(); nfiles = 0; libs = collections.Counter()
+    hosts = collections.Counter(); clients = collections.Counter()
+    for p in walk(root):
+        nfiles += 1; ext = os.path.splitext(p)[1].lower(); langs[ext] += 1
+        try: txt = open(p, errors="ignore").read()
+        except OSError: continue
+        rel = os.path.relpath(p, root)
+        for u in URL_RE.findall(txt):
+            u = re.split(r'&(?:gt|lt|amp|quot);?', u)[0].rstrip(".,;)\"'")
+            host = re.sub(r'^\w+://', '', u).split('/')[0].split(':')[0].lower()
+            if any(n in u for n in NOISE_HOSTS) or "." not in host: continue
+            hosts[host] += 1; F["urls"].append((u, rel))
+        for m, path in RETRO_RE.findall(txt): F["retrofit"].append((m, path, rel))
+        for m, path in RETRO_HTTP_RE.findall(txt): F["retrofit"].append((m, path, rel))
+        for b in BASEURL_RE.findall(txt): F["base_urls"].append((b, rel))
+        for fw, rx in ROUTE_RES:
+            for g in rx.findall(txt):
+                g = g if isinstance(g, tuple) else ("ANY", g); F["routes"].append((fw, g[0] if len(g) > 1 else "ANY", g[-1], rel))
+        for cl, rx in CLIENT_RES:
+            for g in rx.findall(txt): F["outgoing"].append((cl, g[0], g[1], rel)); clients[cl] += 1
+        if re.search(r'okhttp3|retrofit2|com\.android\.volley|HttpURLConnection|io\.grpc|ktor|apollographql|io\.ktor', txt):
+            for lib in ("okhttp3","retrofit2","com.android.volley","HttpURLConnection","io.grpc","ktor","apollographql"):
+                if lib in txt: libs[lib] += 1
+        if GRPC_RE.search(txt) and ("grpc" in txt.lower()): F["grpc"].append(rel)
+        for name, rx in SECRET_RES:
+            for m in rx.finditer(txt):
+                val = m.group(1) if m.groups() else m.group(0)
+                if re.fullmatch(r'[A-Za-z]+', val) and len(val) < 20: continue   # skip plain words
+                F["secrets"].append((name, mask(val, show), rel))
+    return F, langs, nfiles, libs, hosts, clients
+
+def dedupe(items, key=lambda x: x, limit=None):
+    seen = set(); out = []
+    for i in items:
+        k = key(i)
+        if k not in seen: seen.add(k); out.append(i)
+    return out[:limit] if limit else out
+
+def render(name, target, root, mi, F, langs, nfiles, libs, hosts, clients):
+    L = [f"# API & architecture map: {name}", "", f"- Target: `{target}`", f"- Files scanned: {nfiles} ({', '.join(f'{k or 'noext'}:{v}' for k, v in langs.most_common(6))})", ""]
+    if mi:
+        L += ["## Android app", f"- Package: `{mi.get('package')}`", f"- Launcher activity: {', '.join('`%s`' % x for x in mi.get('launcher', [])) or 'n/a'}"]
+        c = mi.get("components", {})
+        L.append("- Components: " + ", ".join(f"{len(v)} {k}s" for k, v in c.items()))
+        exp = [x[0] for k, v in c.items() for x in v if x[1] == "true"]
+        L.append(f"- Exported components ({len(exp)}): " + (", ".join(f"`{x}`" for x in exp[:15]) or "none"))
+        L.append(f"- usesCleartextTraffic: `{mi.get('usesCleartextTraffic')}`  networkSecurityConfig: `{mi.get('networkSecurityConfig')}`")
+        perms = mi.get("permissions", []); net = [p for p in perms if p.endswith(("INTERNET", "ACCESS_NETWORK_STATE", "ACCESS_WIFI_STATE"))]
+        L.append(f"- Permissions ({len(perms)}): " + ", ".join(p.replace('android.permission.', '') for p in perms[:25]) + (" ..." if len(perms) > 25 else ""))
+        L.append(f"- Network permission present: {'yes' if net else 'no'}"); L.append("")
+    L += ["## Network stack", "- Libraries seen: " + (", ".join(f"{k} ({v} files)" for k, v in libs.most_common()) or "none detected")]
+    if clients: L.append("- Client calls in source: " + ", ".join(f"{k}x{v}" for k, v in clients.most_common()))
+    L.append(f"- gRPC indicators: {len(set(F['grpc']))} files" + (f" e.g. `{sorted(set(F['grpc']))[0]}`" if F['grpc'] else "")); L.append("")
+    L += ["## Hosts contacted / referenced (by frequency)"] + [f"- `{h}` x{n}" for h, n in hosts.most_common(25)] + [""]
+    L += ["## Base URLs"] + [f"- `{b}` ({r})" for b, r in dedupe(F["base_urls"], limit=25)] + [""]
+    L += ["## REST endpoints (Retrofit-style annotations)"] + [f"- {m} `{p}` ({r})" for m, p, r in dedupe(F["retrofit"], key=lambda x: x[:2], limit=60)] + [""]
+    L += ["## Server routes defined by this code"] + [f"- [{fw}] {m} `{p}` ({r})" for fw, m, p, r in dedupe(F["routes"], key=lambda x: x[:3], limit=60)] + [""]
+    L += ["## Outgoing HTTP calls in source"] + [f"- [{cl}] {m} `{u}` ({r})" for cl, m, u, r in dedupe(F["outgoing"], key=lambda x: x[:3], limit=60)] + [""]
+    L += ["## Full URLs found (deduped, top 60)"] + [f"- `{u}` ({r})" for u, r in dedupe(F["urls"], key=lambda x: x[0], limit=60)] + [""]
+    L += ["## Possible secrets / API keys (masked; verify manually - may be public client IDs)"] + [f"- {n}: `{v}` in `{r}`" for n, v, r in dedupe(F["secrets"], key=lambda x: x[:2], limit=40)] + [""]
+    return "\n".join(L)
+
+def llm_summary(report, model):
+    body = report[:9000]
+    prompt = "You are a senior engineer. From this static-analysis report, write a concise architecture and API summary: (1) what the app/code does, (2) how it talks to the network (hosts, endpoints, auth), (3) notable risks (cleartext, exposed components, hardcoded keys), (4) what to inspect next. Use only facts in the report; say 'unknown' otherwise. Max 250 words.\n\n" + body
+    req = urllib.request.Request("http://127.0.0.1:11434/api/chat", data=json.dumps({"model": model, "stream": False, "think": False, "messages": [{"role": "user", "content": prompt}], "options": {"num_ctx": 8192, "num_predict": 500}}).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=1800) as r: return json.load(r)["message"]["content"]
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument("target"); ap.add_argument("--out"); ap.add_argument("--llm", action="store_true")
+    ap.add_argument("--show-secrets", action="store_true"); ap.add_argument("--no-decompile-if-exists", action="store_true"); ap.add_argument("--model", default=os.environ.get("AIO_MODEL_TAG", "allinone-brain"))
+    a = ap.parse_args(); t = os.path.abspath(os.path.expanduser(a.target))
+    if not os.path.exists(t): sys.exit("target not found")
+    name = re.sub(r'\W+', "_", os.path.basename(t.rstrip("/")))
+    out = a.out or os.path.join(AIO_OUT, "api-map", name); os.makedirs(out, exist_ok=True)
+    root = t; mi = {}
+    if os.path.isfile(t) and t.lower().endswith((".apk", ".xapk", ".apks", ".aab", ".dex", ".jar")):
+        if not shutil.which("jadx"): sys.exit("jadx not found")
+        root = decompile(t, out)
+    if os.path.isdir(root): mi = manifest_info(root)
+    F, langs, nfiles, libs, hosts, clients = analyze(root, a.show_secrets)
+    rep = render(name, t, root, mi, F, langs, nfiles, libs, hosts, clients)
+    if a.llm:
+        try: rep += "\n## Architecture summary (local LLM)\n" + llm_summary(rep, a.model) + "\n"
+        except Exception as e: rep += f"\n## Architecture summary (local LLM)\nunavailable: {e}\n"
+    open(os.path.join(out, "REPORT.md"), "w").write(rep)
+    json.dump({"manifest": mi, "findings": {k: v[:500] for k, v in F.items()}, "hosts": hosts.most_common(100)}, open(os.path.join(out, "findings.json"), "w"), indent=1)
+    print(rep if len(rep) < 6000 else rep[:6000] + f"\n...(truncated)\nFull report: {out}/REPORT.md")
+
+if __name__ == "__main__": main()

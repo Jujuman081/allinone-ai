@@ -1,0 +1,5 @@
+#!/bin/sh
+# aio-apkeditor ...  (REAndroid APKEditor wrapper). Merge splits:  aio-apkeditor m -i app.apks|app.xapk|app.apkm|splits_dir -o merged.apk
+# decode: d -i app.apk -o dir ; build: b -i dir -o new.apk ; refactor/protect: see `aio-apkeditor -h`
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-android-env"
+exec java -jar "$(ls $AIO_JARS/APKEditor-*.jar | tail -1)" "$@"

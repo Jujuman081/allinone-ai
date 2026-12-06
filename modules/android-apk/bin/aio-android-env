@@ -1,0 +1,11 @@
+# sourced by android helpers: sets ANDROID_HOME, Flutter, JDK, build-tools on PATH
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"
+export ANDROID_HOME="${AIO_ANDROID_SDK:-$AIO_TOOLS/android-sdk}"; export ANDROID_SDK_ROOT="$ANDROID_HOME"
+FLUTTER_BIN="${AIO_FLUTTER:-$AIO_TOOLS/flutter}/bin"
+BT=$(ls -d "$ANDROID_HOME"/build-tools/* 2>/dev/null | sort -V | tail -1)
+export PATH="$FLUTTER_BIN:$BT:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+[ -n "${AIO_JAVA_HOME:-}" ] && export JAVA_HOME="$AIO_JAVA_HOME" && export PATH="$JAVA_HOME/bin:$PATH"
+export FLUTTER_SUPPRESS_ANALYTICS=true; export CI=true
+[ -n "${AIO_PUB_CACHE:-}" ] && export PUB_CACHE="$AIO_PUB_CACHE"
+[ -n "${AIO_GRADLE_HOME:-}" ] && export GRADLE_USER_HOME="$AIO_GRADLE_HOME"
+AIO_JARS="${AIO_JARS:-$AIO_TOOLS/android-jars}"

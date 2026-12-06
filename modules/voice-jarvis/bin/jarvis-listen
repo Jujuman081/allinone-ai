@@ -1,0 +1,10 @@
+#!/bin/sh
+# usage: jarvis-listen AUDIOFILE [model]   Local faster-whisper STT (CPU int8). model: base.en (default) | small.en
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"
+exec "$AIO_TOOLS/voice-venv/bin/python" - "$1" "${2:-${AIO_WHISPER_MODEL:-base.en}}" <<'PY'
+import sys
+from faster_whisper import WhisperModel
+m = WhisperModel(sys.argv[2], device="cpu", compute_type="int8", cpu_threads=4)
+segs, _ = m.transcribe(sys.argv[1], beam_size=1, vad_filter=True)
+print(" ".join(s.text.strip() for s in segs))
+PY

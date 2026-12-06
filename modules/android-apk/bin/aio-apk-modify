@@ -1,0 +1,20 @@
+#!/bin/bash
+# aio-apk-modify IN.apk --label "New App Name" [--package com.new.id] [-o OUT.apk]
+# decode (apktool) -> edit app label (and optionally package id) -> rebuild -> zipalign -> sign (debug keystore) -> verify.
+# Only modify apps you own or have permission to modify.
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-android-env"
+IN=$1; shift; LABEL=""; PKG=""; OUT=""
+while [ $# -gt 0 ]; do case "$1" in --label) LABEL=$2; shift;; --package) PKG=$2; shift;; -o) OUT=$2; shift;; esac; shift; done
+[ -f "$IN" ] && [ -n "$LABEL" ] || { echo "usage: aio-apk-modify IN.apk --label NAME [--package ID] [-o OUT.apk]"; exit 2; }
+W=$(mktemp -d); N=$(basename "${IN%.apk}"); OUT=${OUT:-$AIO_OUT/apk-mod/$N-mod.apk}; mkdir -p "$(dirname "$OUT")"
+apktool d -f -o "$W/src" "$IN" >/dev/null || exit 1
+M="$W/src/AndroidManifest.xml"
+L=$(grep -o '<application[^>]*android:label="[^"]*"' "$M" | sed 's/.*android:label="\([^"]*\)"/\1/')
+case "$L" in
+  @string/*) K=${L#@string/}; for f in "$W"/src/res/values*/strings.xml; do sed -i "s|\(<string name=\"$K\"[^>]*>\)[^<]*|\1$LABEL|" "$f"; done ;;
+  *) sed -i "0,/android:label=\"[^\"]*\"/s||android:label=\"$LABEL\"|" "$M" ;;
+esac
+[ -n "$PKG" ] && { OLD=$(grep -o 'package="[^"]*"' "$M" | head -1 | cut -d'"' -f2); sed -i "s|package=\"$OLD\"|package=\"$PKG\"|" "$M"; }
+apktool b -o "$W/rebuilt.apk" "$W/src" >/dev/null || { echo "apktool build failed"; exit 1; }
+"$AIO_HOME/bin/aio-apk-sign" "$W/rebuilt.apk" "$OUT" && echo "label was '$L' -> '$LABEL'"
+rm -rf "$W"

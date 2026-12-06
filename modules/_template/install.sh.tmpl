@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# install script for module __NAME__ (called by install.sh with AIO_REPO/AIO_HOME/AIO_TOOLS set)
+set -euo pipefail
+. "$AIO_REPO/scripts/lib.sh"
+install_bins "$(dirname "$0")"

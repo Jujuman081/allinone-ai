@@ -1,0 +1,16 @@
+#!/bin/bash
+# OPTIONAL public link to the web UI via a Cloudflare quick tunnel (URL changes on every restart).
+# The gateway token is REQUIRED to use the UI; new browsers also need `openclaw devices approve <id>` on this machine.
+# Quick tunnels need outbound UDP/TCP 7844; some sandboxes/firewalls block it.
+AIO_HOME="${AIO_HOME:-$HOME/.allinone-ai}"; . "$AIO_HOME/bin/aio-env"
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"
+command -v cloudflared >/dev/null || { echo "install cloudflared first: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"; exit 1; }
+PORT=${AIO_GATEWAY_PORT:-18789}; LOG="$AIO_HOME/logs/tunnel.log"; mkdir -p "$AIO_HOME/logs"
+pkill -f "cloudflared tunnel" 2>/dev/null; sleep 1; : > "$LOG"
+setsid nohup cloudflared tunnel --no-autoupdate --protocol http2 --url "http://127.0.0.1:$PORT" > "$LOG" 2>&1 < /dev/null &
+for i in $(seq 1 40); do URL=$(grep -ao 'https://[a-z0-9-]*\.trycloudflare\.com' "$LOG" | head -1); [ -n "$URL" ] && break; sleep 1; done
+[ -z "$URL" ] && { echo "no tunnel URL; see $LOG"; exit 1; }
+openclaw config patch --stdin >/dev/null 2>&1 <<EOP
+{ gateway: { publicOrigin: "$URL", controlUi: { allowedOrigins: ["$URL", "http://127.0.0.1:$PORT", "http://localhost:$PORT"] } } }
+EOP
+echo "$URL"
