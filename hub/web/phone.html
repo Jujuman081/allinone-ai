@@ -1,65 +1,123 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0f1a"><title>AIO Hub</title>
+<link rel="manifest" href="/m/manifest.webmanifest"><link rel="icon" href="/m/icon-192.png"><link rel="apple-touch-icon" href="/m/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <style>
-:root{--bg:#0b0f1a;--card:#141a2b;--line:#222b44;--tx:#e8ecf6;--mut:#8b95b0;--a:#7c6cff;--b:#35d6b0;--bad:#ff5d73}
+:root{--bg:#0b0f1a;--card:#141a2b;--line:#222b44;--tx:#e8ecf6;--mut:#8b95b0;--a:#7c6cff;--b:#35d6b0;--bad:#ff5d73;--warn:#ffb454}
 [hidden]{display:none!important}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:radial-gradient(900px 500px at 80% -10%,#1d1f4a55,transparent),var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}
+header{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
 header b{font-size:17px}header b span{background:linear-gradient(90deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
-header .sp{flex:1}.pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 9px}
+header .sp{flex:1}.pill{font-size:12px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:3px 9px}.pill.ctl{color:var(--b);border-color:#35d6b055}
 button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
 button.pri{background:linear-gradient(90deg,var(--a),var(--b));border:0;color:#04111a;font-weight:600}
-#tabs{display:flex;border-bottom:1px solid var(--line)}#tabs button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);padding:10px 4px}#tabs button.on{color:var(--tx);box-shadow:inset 0 -2px var(--b)}
+button.bad{background:var(--bad);border:0;color:#190408;font-weight:600}button.ok{background:var(--b);border:0;color:#04111a;font-weight:600}
+#tabs{display:flex;border-bottom:1px solid var(--line);overflow-x:auto}#tabs button{flex:1;border:0;border-radius:0;background:none;color:var(--mut);padding:10px 6px;white-space:nowrap}#tabs button.on{color:var(--tx);box-shadow:inset 0 -2px var(--b)}
 main{flex:1;overflow:auto;padding:12px 14px}.view{display:none}.view.on{display:block;animation:in .25s}@keyframes in{from{opacity:0;transform:translateY(6px)}}
 .msg{margin:8px 0;padding:10px 12px;border-radius:14px;max-width:92%;white-space:pre-wrap;word-wrap:break-word}
 .me{background:#2a2f55;margin-left:auto}.ai{background:var(--card);border:1px solid var(--line)}.meta{font-size:11px;color:var(--mut);margin-top:6px}
 .ai img{max-width:100%;border-radius:10px;margin-top:8px}.ai audio{width:100%;margin-top:8px}
 #bar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);align-items:flex-end}
-textarea{flex:1;resize:none;background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:14px;padding:10px 12px;font:inherit;max-height:120px}
+textarea,select,input.t{flex:1;resize:none;background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:14px;padding:10px 12px;font:inherit;max-height:120px}
 #mic{width:48px;height:48px;border-radius:50%;padding:0;font-size:20px}#mic.rec{background:var(--bad);animation:pulse 1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 10px #ff5d7333}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:8px 0}.card small{color:var(--mut)}
 input.code{width:100%;font:600 24px ui-monospace,monospace;letter-spacing:.2em;text-align:center;text-transform:uppercase;background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:12px}
-#pair{padding:24px 18px}#pair h2{margin:0 0 6px}.mut{color:var(--mut)}.err{color:var(--bad)}
+input.pin{width:100%;font:600 22px ui-monospace,monospace;letter-spacing:.3em;text-align:center;background:var(--card);border:1px solid var(--line);color:var(--tx);border-radius:12px;padding:12px}
+#pair,#lock{padding:24px 18px}#pair h2,#lock h2{margin:0 0 6px}.mut{color:var(--mut)}.err{color:var(--bad)}
 #wm{position:fixed;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));font:600 10px/1 system-ui;letter-spacing:.35em;color:#fff;opacity:.12;pointer-events:none}
 .dots span{display:inline-block;width:6px;height:6px;margin:0 2px;border-radius:50%;background:var(--b);animation:d 1s infinite}.dots span:nth-child(2){animation-delay:.15s}.dots span:nth-child(3){animation-delay:.3s}@keyframes d{50%{transform:translateY(-5px);opacity:.4}}
+/* watch */
+#wlog .ev{border-left:3px solid var(--line);padding:4px 0 4px 10px;margin:6px 0;font-size:14px}
+.ev.step{border-color:var(--a)}.ev.tool_result,.ev.tool{border-color:var(--b)}.ev.run_end{border-color:var(--b)}.ev.run_start{border-color:var(--a)}.ev.control,.ev.notice{border-color:var(--warn)}
+.ev .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}.ev pre{margin:4px 0 0;white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monospace;color:#c7cee4;max-height:9em;overflow:auto;background:#0e1424;border-radius:8px;padding:6px}
+#frame{width:100%;border-radius:12px;border:1px solid var(--line);margin:6px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+/* call */
+#callbtn{width:132px;height:132px;border-radius:50%;font-size:40px;margin:14px auto;display:block}
+#callbtn.live{background:var(--bad);animation:pulse 1.6s infinite}
+#cstate{text-align:center;font-weight:600;min-height:1.6em}#ctx .t{margin:6px 0}#ctx .you{color:var(--mut)}
+/* approvals + toasts */
+#appr{position:fixed;left:0;right:0;top:0;z-index:20;padding:calc(8px + env(safe-area-inset-top)) 10px 0;pointer-events:none}
+#appr .a{pointer-events:auto;background:#241a10;border:1px solid var(--warn);border-radius:14px;padding:12px;margin-bottom:8px;box-shadow:0 8px 30px #0008}
+#appr .a b{color:var(--warn)}#appr pre{margin:6px 0;white-space:pre-wrap;word-break:break-word;font:12px/1.4 ui-monospace,monospace;max-height:8em;overflow:auto}
+#toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1b2340;border:1px solid var(--line);border-radius:99px;padding:8px 16px;font-size:14px;z-index:30;max-width:90%}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body>
-<header><b>AIO <span>Hub</span></b><span class="pill" id="who">not paired</span><span class="sp"></span><button id="spk" title="Speak replies" style="padding:6px 10px">🔈</button></header>
+<header><b>AIO <span>Hub</span></b><span class="pill" id="who">not paired</span><span class="sp"></span><button id="lockbtn" hidden style="padding:6px 10px" title="Lock">🔓</button><button id="spk" title="Speak replies" style="padding:6px 10px">🔈</button></header>
+<div id="appr"></div><div id="toast" hidden></div>
 <section id="pair" hidden>
  <h2>Pair this phone</h2><p class="mut">On your PC open <b>Settings → Phone companion → Pair a phone</b> and scan the QR code, or type the 8-character code here.</p>
  <input id="code" class="code" maxlength="9" placeholder="CODE" autocapitalize="characters" autocomplete="off"><p></p>
+ <div id="pinrow" hidden><p class="mut">This is a <b>Full control</b> code. Enter your control PIN too.</p><input id="pairpin" class="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><p></p></div>
  <button class="pri" id="dopair" style="width:100%">Pair</button><p id="perr" class="err"></p>
  <p class="mut" style="font-size:13px">Only your PC on this Wi-Fi is contacted. Nothing goes through the internet.</p>
 </section>
+<section id="lock" hidden>
+ <h2>Enter your PIN</h2><p class="mut">Full control is locked. Enter the PIN you set on the PC.</p>
+ <input id="unlockpin" class="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><p></p>
+ <button class="pri" id="dounlock" style="width:100%">Unlock</button><p><button id="skiplock" style="width:100%">Continue with limited access</button></p><p id="lerr" class="err"></p>
+</section>
 <section id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
- <div id="tabs"><button class="on" data-v="chat">Chat</button><button data-v="inbox">Alerts <span id="badge"></span></button><button data-v="sched">Schedule</button><button data-v="me">Phone</button></div>
+ <div id="tabs"><button class="on" data-v="chat">Chat</button><button data-v="watch" class="ctl" hidden>Watch</button><button data-v="call" class="ctl" hidden>Call</button><button data-v="inbox">Alerts <span id="badge"></span></button><button data-v="me">More</button></div>
  <main>
-  <div class="view on" id="v-chat"><div id="log"><div class="msg ai">Hi! Type or tap 🎤 and ask me anything. I'm running on your PC.</div></div></div>
+  <div class="view on" id="v-chat">
+   <div class="row" id="sesrow" hidden><select id="sessel" style="flex:1"></select><button id="newses">+ New</button></div>
+   <div class="row" id="engrow" hidden><select id="engsel" style="flex:1"></select><label class="mut" style="font-size:13px"><input type="checkbox" id="deep"> deep</label></div>
+   <div id="log"><div class="msg ai">Hi! Type or tap 🎤 and ask me anything. I'm running on your PC.</div></div></div>
+  <div class="view" id="v-watch">
+   <div class="row"><button id="wpause">⏸ Pause</button><button id="wresume">▶ Resume</button><button id="wstop" class="bad">■ Stop</button><label class="mut" style="font-size:13px;margin-left:auto"><input type="checkbox" id="wframes" checked> browser view</label></div>
+   <div class="mut" id="wstat" style="font-size:13px">Connecting…</div>
+   <img id="frame" alt="browser view" hidden><div id="wlog"></div></div>
+  <div class="view" id="v-call">
+   <button id="callbtn" class="pri" aria-label="Start call">📞</button><div id="cstate" class="mut">Tap to start a hands-free call</div>
+   <p class="mut" style="font-size:13px;text-align:center">Just talk. It answers out loud and tells you what it's doing during long tasks. Start talking to interrupt it.</p>
+   <div id="ctx"></div></div>
   <div class="view" id="v-inbox"><div id="inbox"></div></div>
-  <div class="view" id="v-sched"><div id="sched"></div><p class="mut" style="font-size:13px">Add one by chatting: “remind me to call Ade at 6pm”.</p></div>
-  <div class="view" id="v-me"><div class="card"><b id="meName"></b><br><small id="meInfo"></small></div><div class="card"><b>Voice</b><br><small id="voiceInfo"></small></div><button id="unpair" style="width:100%">Unpair this phone</button></div>
+  <div class="view" id="v-me">
+   <div class="card"><b id="meName"></b> <span class="pill" id="meLvl"></span><br><small id="meInfo"></small></div>
+   <div class="card"><b>Voice</b><br><small id="voiceInfo"></small></div>
+   <div class="card"><b>Notifications</b><br><small id="notiInfo"></small><div class="row"><button id="noti">Turn on notifications</button></div></div>
+   <div class="card" id="installcard" hidden><b>Install the app</b><br><small id="installInfo">Add AIO Hub to your home screen.</small><div class="row"><button id="install" hidden>Install</button></div></div>
+   <div class="card"><b>Schedule</b><div id="sched"></div><small>Add one by chatting: “remind me to call Ade at 6pm”.</small></div>
+   <button id="unpair" style="width:100%">Unpair this phone</button></div>
  </main>
- <div id="bar"><button id="mic" title="Hold to talk / tap to record">🎤</button><textarea id="msg" rows="1" placeholder="Ask anything…"></textarea><button class="pri" id="send">Send</button>
+ <div id="bar"><button id="mic" title="Tap to record">🎤</button><textarea id="msg" rows="1" placeholder="Ask anything…"></textarea><button class="pri" id="send">Send</button>
   <input type="file" id="cap" accept="audio/*" capture hidden></div>
 </section>
 <div id="wm">JUJUMAN</div>
 <script>
-const $=id=>document.getElementById(id);const K="aio-phone-token";let TOKEN=localStorage.getItem(K)||"",ST={},speak=localStorage.getItem("aio-speak")!=="0",since=0;
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-async function api(p,body){const o={headers:{"X-Phone-Token":TOKEN}};if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}const r=await fetch(p,o);if(r.status===401){unpaired();throw new Error("unpaired")}const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-function unpaired(){TOKEN="";localStorage.removeItem(K);$("app").hidden=true;$("pair").hidden=false;$("who").textContent="not paired"}
-function paired(){$("pair").hidden=true;$("app").hidden=false;boot()}
-$("dopair").onclick=async()=>{$("perr").textContent="";try{const r=await fetch("/m/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:$("code").value,name:((navigator.userAgent.match(/Android [\d.]+; ([^;)]+)/)||navigator.userAgent.match(/\((iPhone|iPad)/)||navigator.userAgent.match(/\(([^;)]+)/)||[])[1]||"Phone")})});const j=await r.json();if(!r.ok)throw new Error(j.error);TOKEN=j.token;localStorage.setItem(K,TOKEN);history.replaceState(null,"","/m");paired()}catch(e){$("perr").textContent=e.message}};
-document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x===b));document.querySelectorAll(".view").forEach(v=>v.classList.toggle("on",v.id==="v-"+b.dataset.v));if(b.dataset.v==="inbox")loadInbox(true);if(b.dataset.v==="sched")loadSched()});
+const $=id=>document.getElementById(id);const K="aio-phone-token";let TOKEN=localStorage.getItem(K)||"",ST={},speak=localStorage.getItem("aio-speak")!=="0",since=0,SID=localStorage.getItem("aio-phone-session")||"";
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let CTL=false;
+function toast(t,ms){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3000)}
+async function api(p,body){const o={headers:{"X-Phone-Token":TOKEN}};if(body!==undefined){o.method="POST";o.headers["Content-Type"]="application/json";o.body=JSON.stringify(body)}const r=await fetch(p,o);const j=await r.json().catch(()=>({}));
+ if(r.status===401){if(j.locked){showLock();throw new Error("locked")}unpaired();throw new Error("unpaired")}if(!r.ok)throw new Error(j.error||r.status);return j}
+function unpaired(){TOKEN="";localStorage.removeItem(K);$("app").hidden=true;$("lock").hidden=true;$("pair").hidden=false;$("who").textContent="not paired";stopAll()}
+function showLock(){stopAll();$("app").hidden=true;$("lock").hidden=false;$("lerr").textContent=""}
+function paired(){$("pair").hidden=true;$("lock").hidden=true;$("app").hidden=false;boot()}
+$("code").oninput=()=>{};
+$("dopair").onclick=async()=>{$("perr").textContent="";try{const r=await fetch("/m/api/pair",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code:$("code").value,pin:$("pairpin").value,name:((navigator.userAgent.match(/Android [\d.]+; ([^;)]+)/)||navigator.userAgent.match(/\((iPhone|iPad)/)||navigator.userAgent.match(/\(([^;)]+)/)||[])[1]||"Phone")})});const j=await r.json();
+ if(!r.ok){if(/pin/i.test(j.error||"")){$("pinrow").hidden=false}throw new Error(j.error)}TOKEN=j.token;localStorage.setItem(K,TOKEN);history.replaceState(null,"","/m/");paired()}catch(e){$("perr").textContent=e.message}};
+$("dounlock").onclick=async()=>{$("lerr").textContent="";try{await api("/m/api/unlock",{pin:$("unlockpin").value});$("unlockpin").value="";paired()}catch(e){$("lerr").textContent=e.message}};
+let SKIP=false;$("skiplock").onclick=()=>{SKIP=true;paired()};
+$("lockbtn").onclick=async()=>{try{await api("/m/api/lock",{})}catch(e){}showLock()};
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>tab(b.dataset.v));
+function tab(v){document.querySelectorAll("#tabs button").forEach(x=>x.classList.toggle("on",x.dataset.v===v));document.querySelectorAll(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));$("bar").hidden=!(v==="chat");
+ if(v==="inbox")loadInbox(true);if(v==="me")loadSched();if(v==="watch")startWatch();if(v==="chat"&&CTL)loadSessions()}
 function add(role,html){const d=document.createElement("div");d.className="msg "+role;d.innerHTML=html;$("log").appendChild(d);d.scrollIntoView({block:"end"});return d}
+function render(r,t){let h=esc(r.text||"");if(r.transcript)h='<div class="meta">You said: '+esc(r.transcript)+'</div>'+h;
+ (r.images||[]).forEach(n=>h+='<br><img src="/m/api/image/'+encodeURIComponent(n)+'" data-auth="1">');if(r.audio)h+='<audio controls data-a="'+esc(r.audio)+'"></audio>';
+ h+='<div class="meta">'+esc(r.engine||"")+(r.mode?" · "+esc(r.mode):"")+((r.chain||[]).length?" · "+r.chain.map(c=>esc(c.engine)).join(" → "):"")+'</div>';t.innerHTML=h}
 async function ask(payload){add("me",esc(payload.message||"🎤 (voice message)"));const t=add("ai",'<span class="dots"><span></span><span></span><span></span></span>');
- try{const r=await api("/m/api/ask",{...payload,speak:speak});let h=esc(r.text||"");if(r.transcript)h='<div class="meta">You said: '+esc(r.transcript)+'</div>'+h;
-  (r.images||[]).forEach(n=>h+='<br><img src="/m/api/image/'+encodeURIComponent(n)+'" data-auth="1">');if(r.audio)h+='<audio controls data-a="'+esc(r.audio)+'"></audio>';
-  h+='<div class="meta">'+esc(r.engine||"")+(r.mode?" · "+esc(r.mode):"")+((r.chain||[]).length?" · "+r.chain.map(c=>esc(c.engine)).join(" → "):"")+'</div>';t.innerHTML=h;await media(t);if(r.audio&&speak){const a=t.querySelector("audio");a&&a.play().catch(()=>{})}}
+ try{const body={...payload,speak:speak};if(CTL){body.async=true;body.session=SID||undefined;body.engine=$("engsel").value||"auto";if($("deep").checked)body.mode="deep"}
+  let r=await api("/m/api/ask",body);
+  if(r.job){for(;;){await new Promise(z=>setTimeout(z,1200));const j=await api("/m/api/job/"+r.job);if(j.state==="running")continue;if(j.state==="error")throw new Error(j.error);r=j.result;break}}
+  if(r.session&&CTL&&r.session!==SID){SID=r.session;localStorage.setItem("aio-phone-session",SID)}
+  render(r,t);await media(t);if(r.confirm)showApproval(r.confirm);if(r.audio&&speak){const a=t.querySelector("audio");a&&a.play().catch(()=>{})}}
  catch(e){t.innerHTML='<span class="err">'+esc(e.message)+'</span>'}}
 async function media(root){for(const i of root.querySelectorAll("img[data-auth]")){const r=await fetch(i.getAttribute("src"),{headers:{"X-Phone-Token":TOKEN}});i.src=URL.createObjectURL(await r.blob())}
  for(const a of root.querySelectorAll("audio[data-a]")){const r=await fetch("/m/api/audio/"+encodeURIComponent(a.dataset.a),{headers:{"X-Phone-Token":TOKEN}});a.src=URL.createObjectURL(await r.blob())}}
@@ -72,16 +130,102 @@ $("mic").onclick=async()=>{
   if(rec){rec.stop();return}
   try{const s=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];rec=new MediaRecorder(s);rec.ondataavailable=e=>chunks.push(e.data);
    rec.onstop=async()=>{s.getTracks().forEach(t=>t.stop());$("mic").classList.remove("rec");const blob=new Blob(chunks,{type:rec.mimeType});rec=null;ask({audio:await b64(blob)})};rec.start();$("mic").classList.add("rec")}catch(e){add("ai",'<span class="err">Microphone blocked: '+esc(e.message)+'</span>')}
- }else $("cap").click()};          // plain-HTTP fallback: the phone's own recorder app
+ }else $("cap").click()};
 $("cap").onchange=async()=>{const f=$("cap").files[0];if(f){ask({audio:await b64(f)});$("cap").value=""}};
 $("spk").onclick=()=>{speak=!speak;localStorage.setItem("aio-speak",speak?"1":"0");$("spk").textContent=speak?"🔈":"🔇"};$("spk").textContent=speak?"🔈":"🔇";
+/* ---------- sessions (history synced with the desktop) */
+let sesCount=0,sesTimer=null;
+async function loadSessions(){if(!CTL)return;try{const l=await api("/m/api/sessions");const sel=$("sessel");sel.innerHTML='<option value="">(new chat)</option>'+l.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.title.slice(0,40))+' · '+s.count+'</option>').join("");sel.value=SID&&l.find(s=>s.id===SID)?SID:""}catch(e){}}
+async function openSession(id){SID=id||"";localStorage.setItem("aio-phone-session",SID);$("log").innerHTML="";sesCount=0;if(!SID){add("ai","New chat. What do you need?");return}await syncSession(true)}
+async function syncSession(force){if(!CTL||!SID)return;try{const s=await api("/m/api/session/"+encodeURIComponent(SID));const ms=s.messages||[];if(!force&&ms.length===sesCount)return;
+ $("log").innerHTML="";ms.forEach(m=>{const d=add(m.role==="user"?"me":"ai",esc(m.content||""));if(m.role!=="user"&&m.engine){const x=document.createElement("div");x.className="meta";x.textContent=m.engine;d.appendChild(x)}});sesCount=ms.length}catch(e){}}
+$("sessel").onchange=()=>openSession($("sessel").value);$("newses").onclick=()=>{$("sessel").value="";openSession("")};
 async function loadInbox(mark){const rows=await api("/m/api/inbox?since=0");$("inbox").innerHTML=rows.slice().reverse().map(r=>'<div class="card"><b>'+esc(r.title)+'</b><br>'+esc(r.text)+(r.audio?'<audio controls data-a="'+esc(r.audio)+'"></audio>':'')+'<br><small>'+new Date(r.t*1000).toLocaleString()+'</small></div>').join("")||'<p class="mut">No alerts yet.</p>';await media($("inbox"));if(mark&&rows.length){since=rows[rows.length-1].t;$("badge").textContent=""}}
 async function poll(){try{const rows=await api("/m/api/inbox?since="+since);if(rows.length){if(since)$("badge").textContent="●";if(navigator.vibrate)navigator.vibrate(200);since=rows[rows.length-1].t}}catch(e){}}
-async function loadSched(){const js=await api("/m/api/schedules");$("sched").innerHTML=js.map(j=>'<div class="card"><b>'+(j.kind==="reminder"?"🔔 ":"⚙ ")+esc(j.name)+'</b><br><small>'+esc(j.when)+(j.enabled&&j.next?" · next "+esc(j.next):" · paused")+'</small></div>').join("")||'<p class="mut">Nothing scheduled.</p>'}
+async function loadSched(){const js=await api("/m/api/schedules");$("sched").innerHTML=js.map(j=>'<div><b>'+(j.kind==="reminder"?"🔔 ":"⚙ ")+esc(j.name)+'</b> <small>'+esc(j.when)+(j.enabled&&j.next?" · next "+esc(j.next):" · paused")+'</small></div>').join("")||'<p class="mut">Nothing scheduled.</p>'}
 $("unpair").onclick=async()=>{if(confirm("Unpair this phone?")){try{await api("/m/api/unpair",{})}catch(e){}unpaired()}};
-async function boot(){try{ST=await api("/m/api/status");$("who").textContent=ST.name;$("meName").textContent=ST.name;$("meInfo").textContent="AIO Hub "+ST.version+" · agents: "+ST.engines.join(", ");
- $("voiceInfo").textContent=(ST.https?"Secure (HTTPS) connection: the mic button records in the page. ":"Plain HTTP on your Wi-Fi: the mic button opens your phone's recorder. ")+(ST.stt?"Speech-to-text ready. ":"Speech-to-text not installed on the PC. ")+(ST.tts?"Spoken replies ready.":"Spoken replies not installed.");
- const r=await api("/m/api/inbox?since=0");since=r.length?r[r.length-1].t:0;setInterval(poll,15000)}catch(e){}}
+/* ---------- approvals (destructive tools, live trades) */
+const SHOWN=new Set();
+function showApproval(a){if(!a||!a.id||SHOWN.has(a.id))return;SHOWN.add(a.id);const d=document.createElement("div");d.className="a";d.dataset.id=a.id;
+ d.innerHTML='<b>⚠ Approve?</b> '+esc(a.tool||"")+'<pre>'+esc(a.summary||a.reason||"")+'</pre><div class="row"><button class="ok" data-y="1">Approve</button><button class="bad" data-y="0">Deny</button></div>';
+ d.querySelectorAll("button").forEach(b=>b.onclick=async()=>{d.querySelectorAll("button").forEach(x=>x.disabled=true);try{const r=await api("/m/api/confirm",{id:a.id,approve:b.dataset.y==="1"});toast(r.text?r.text.slice(0,120):(b.dataset.y==="1"?"Approved":"Denied"));d.remove()}catch(e){toast(e.message);d.remove()}});
+ $("appr").appendChild(d);notify("Approval needed",(a.tool||"")+": "+(a.summary||"").slice(0,100),"approval")}
+async function pollPending(){if(!CTL)return;try{const l=await api("/m/api/pending");const ids=new Set(l.map(x=>x.id));l.forEach(showApproval);document.querySelectorAll("#appr .a").forEach(d=>{if(!ids.has(d.dataset.id))d.remove()})}catch(e){}}
+/* ---------- notifications: system (service worker / Web Push) when allowed, in-page toast otherwise */
+let SWR=null;
+async function notify(title,body,tag){toast(title+(body?": "+body:""),4000);try{if(window.Notification&&Notification.permission==="granted"&&document.hidden){if(SWR)SWR.showNotification(title,{body,tag:tag||"aio",icon:"/m/icon-192.png",vibrate:[100,50,100]});else new Notification(title,{body})}}catch(e){}if(navigator.vibrate)navigator.vibrate(120)}
+$("noti").onclick=async()=>{if(!window.Notification){$("notiInfo").textContent="This browser can't show notifications; progress shows inside the page.";return}
+ const p=await Notification.requestPermission();$("notiInfo").textContent=p==="granted"?"Notifications on.":"Notifications blocked: progress will show inside the page only.";if(p==="granted")subscribePush()};
+async function subscribePush(){try{if(!SWR||!ST.push||!("PushManager" in window))return;const k=Uint8Array.from(atob(ST.push.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-ST.push.length%4)%4)),c=>c.charCodeAt(0));
+ const s=await SWR.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:k});await api("/m/api/push/subscribe",{subscription:s.toJSON()});$("notiInfo").textContent="Notifications on (push, beta)."}catch(e){}}
+let DEFER=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();DEFER=e;$("installcard").hidden=false;$("install").hidden=false});
+$("install").onclick=async()=>{if(DEFER){DEFER.prompt();DEFER=null;$("install").hidden=true}};
+if(/iPhone|iPad/.test(navigator.userAgent)&&!matchMedia("(display-mode: standalone)").matches){$("installcard").hidden=false;$("installInfo").textContent="Tap the Share button, then “Add to Home Screen”."}
+if("serviceWorker"in navigator&&(location.protocol==="https:"||location.hostname==="localhost")){navigator.serviceWorker.register("/m/sw.js",{scope:"/m/"}).then(r=>{SWR=r}).catch(()=>{})}
+/* ---------- watch stream */
+let es=null,lastSeq=0,wTimer=null,runSteps=0,lastNote=0;
+function evHtml(e){const k=e.kind;let t="",b="";
+ if(k==="run_start"){t="Started: "+(e.task||"")}else if(k==="run_end"){t=(e.state==="done"?"Finished":"Stopped")+(e.seconds?" in "+e.seconds+"s":"");b=e.summary||""}
+ else if(k==="step"){t="Step "+(e.step||"")+" · "+(e.engine||"")+" → "+(e.tool||"")}else if(k==="plan"){t=e.text||"planning"}
+ else if(k==="tool"||k==="tool_call"){t="Tool: "+(e.name||"");b=e.args||""}else if(k==="tool_result"){t="Result: "+(e.name||"");b=e.output||""}
+ else if(k==="handoff"){t=(e.from||"")+" → "+(e.to||"");b=e.task||""}else if(k==="browser_page"){t="Page: "+(e.title||e.url||"")}else if(k==="browser_action"){t="Browser: "+(e.action||"");b=e.args||""}
+ else if(k==="stdout"){t="";b=e.line||""}else if(k==="file"){t="File "+(e.op||"")+": "+(e.path||"")}else if(k==="control"){t="Control: "+(e.action||"")}
+ else if(k==="notice"){t=e.text||""}else if(k==="forex"){t="Forex: "+(e.event||"");b=JSON.stringify(e).slice(0,300)}else if(k==="route"){t="Route → "+(e.engine||"")+(e.mode?" ("+e.mode+")":"")}else if(k==="approval"){t="Approval requested: "+(e.tool||"")}else{return null}
+ return '<div class="ev '+esc(k)+'"><span class="k">'+esc(k.replace("_"," "))+'</span> '+esc(t)+(b?'<pre>'+esc(b)+'</pre>':'')+'</div>'}
+function onEvent(e){lastSeq=Math.max(lastSeq,e.seq||0);
+ if(e.kind==="frame"){if(e.jpg){const f=$("frame");f.src="data:image/jpeg;base64,"+e.jpg;f.hidden=false}return}
+ if(e.kind==="approval")showApproval({id:e.id,tool:e.tool,summary:e.summary});
+ const h=evHtml(e);if(h){const l=$("wlog");l.insertAdjacentHTML("afterbegin",h);while(l.children.length>150)l.lastChild.remove()}
+ if(e.kind==="step"){runSteps++;if(Date.now()-lastNote>4000){lastNote=Date.now();notify("Step "+(e.step||runSteps),(e.engine||"")+": "+(e.tool||""),"step")}}
+ if(e.kind==="run_end"){runSteps=0;notify(e.state==="done"?"Finished":"Stopped",(e.summary||"").slice(0,120),"run")}
+ if(e.kind==="run_start"){runSteps=0}}
+function startWatch(){if(!CTL||es||wTimer)return;$("wstat").textContent="Connecting…";
+ try{es=new EventSource("/m/api/watch?t="+encodeURIComponent(TOKEN)+"&frames="+($("wframes").checked?1:0)+(lastSeq?"&since="+lastSeq:""));
+  es.onopen=()=>{$("wstat").textContent="Live"};es.onmessage=m=>{try{onEvent(JSON.parse(m.data))}catch(x){}};
+  es.onerror=()=>{es.close();es=null;$("wstat").textContent="Stream interrupted, retrying…";clearTimeout(wTimer);wTimer=setTimeout(()=>{wTimer=null;longPoll()},1500)}}
+ catch(e){longPoll()}}
+async function longPoll(){if(!CTL)return;try{const r=await api("/m/api/events?since="+lastSeq+"&frames="+($("wframes").checked?1:0));r.events.forEach(onEvent);lastSeq=Math.max(lastSeq,r.latest||0);$("wstat").textContent="Live (poll)"}catch(e){}
+ clearTimeout(wTimer);wTimer=setTimeout(()=>{wTimer=null;if(CTL)startWatch()},3000)}
+$("wframes").onchange=()=>{if(es){es.close();es=null}startWatch()};
+["pause","resume","stop"].forEach(a=>$("w"+a).onclick=async()=>{try{await api("/m/api/control",{action:a});toast(a==="stop"?"Stopping…":a==="pause"?"Paused":"Resumed")}catch(e){toast(e.message)}});
+function stopAll(){if(es){es.close();es=null}clearTimeout(wTimer);wTimer=null;endCall();clearInterval(sesTimer);clearInterval(pendTimer)}
+/* ---------- live call */
+let ws=null,actx=null,mstream=null,proc=null,playQ=[],playing=null,nextSeq=1,cState="",inCall=false,loud=0;
+const cs=t=>{$("cstate").textContent=t};
+function ctx(who,text){const d=document.createElement("div");d.className="t "+who;d.textContent=(who==="you"?"You: ":"")+text;$("ctx").appendChild(d);d.scrollIntoView({block:"end"})}
+function down(buf,from,to){if(from===to)return buf;const r=from/to,n=Math.floor(buf.length/r),o=new Int16Array(n);for(let i=0;i<n;i++){const s=Math.min(buf.length-1,Math.floor(i*r));o[i]=Math.max(-1,Math.min(1,buf[s]))*32767}return o}
+async function startCall(){if(inCall)return;if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){cs("Calls need a secure (HTTPS) connection or localhost.");return}
+ try{mstream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}})}catch(e){cs("Microphone blocked: "+e.message);return}
+ actx=new (window.AudioContext||window.webkitAudioContext)();await actx.resume();
+ ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/m/ws?t="+encodeURIComponent(TOKEN)+(SID?"&session="+encodeURIComponent(SID):""));ws.binaryType="arraybuffer";
+ ws.onopen=()=>{inCall=true;$("callbtn").classList.add("live");$("callbtn").textContent="⏹";cs("Connected… say something");
+  const src=actx.createMediaStreamSource(mstream);proc=actx.createScriptProcessor(4096,1,1);proc.onaudioprocess=e=>{if(!inCall||ws.readyState!==1)return;const f=e.inputBuffer.getChannelData(0);let s=0;for(let i=0;i<f.length;i++)s+=f[i]*f[i];loud=Math.sqrt(s/f.length);
+   if(playing&&loud>0.12){if(++bargeN>=2){bargeNow()}}else bargeN=0;ws.send(down(f,actx.sampleRate,16000).buffer)};src.connect(proc);proc.connect(actx.destination)};
+ ws.onmessage=m=>{if(typeof m.data==="string"){const j=JSON.parse(m.data);onCall(j)}else{const d=new DataView(m.data);const seq=d.getUint32(0);playQ.push({seq,buf:m.data.slice(4)});pump()}};
+ ws.onclose=()=>{endCall()};ws.onerror=()=>{cs("Call connection failed")}}
+const CALLSTAT={};let bargeN=0;
+function bargeNow(){bargeN=0;flush();if(ws&&ws.readyState===1)ws.send(JSON.stringify({type:"barge"}))}
+function flush(){playQ=[];if(playing){try{playing.onended=null;playing.stop()}catch(e){}playing=null}}
+async function pump(){if(playing||!playQ.length)return;const it=playQ.shift();try{const ab=await actx.decodeAudioData(it.buf);const s=actx.createBufferSource();s.buffer=ab;s.connect(actx.destination);playing=s;s.onended=()=>{playing=null;pump()};s.start()}catch(e){playing=null;pump()}}
+function onCall(j){const t=j.type;
+ if(t==="ready"){if(j.session){SID=j.session;localStorage.setItem("aio-phone-session",SID)}if(!j.stt)cs("Speech recognition isn't installed on the PC")}
+ else if(t==="state"){cState=j.state;cs({listening:"Listening…",thinking:"Thinking…",speaking:"Speaking… (talk to interrupt)"}[j.state]||j.state)}
+ else if(t==="transcript"){ctx("you",j.text)}else if(t==="narrate"){ctx("mut","… "+j.text)}else if(t==="reply"){ctx("ai",j.text)}
+ else if(t==="stop_audio"){flush()}else if(t==="confirm"){showApproval(j)}else if(t==="error"){cs(j.text||"error")}else if(t==="bye"){endCall()}}
+function endCall(){const was=inCall;inCall=false;try{ws&&ws.readyState<2&&ws.send(JSON.stringify({type:"hangup"}))}catch(e){}try{ws&&ws.close()}catch(e){}ws=null;flush();try{proc&&proc.disconnect()}catch(e){}proc=null;if(mstream){mstream.getTracks().forEach(t=>t.stop());mstream=null}try{actx&&actx.close()}catch(e){}actx=null;
+ $("callbtn").classList.remove("live");$("callbtn").textContent="📞";if(was)cs("Call ended")}
+$("callbtn").onclick=()=>inCall?endCall():startCall();
+/* ---------- boot */
+let pendTimer=null;
+async function boot(){try{ST=await api("/m/api/status");if(ST.level==="control"&&!ST.unlocked&&!SKIP&&!ST.remote_skip){showLock();return}CTL=ST.level==="control"&&ST.unlocked;$("who").textContent=ST.name;$("meName").textContent=ST.name;$("meLvl").textContent=ST.level==="control"?"Full control":"Limited";$("meLvl").className="pill"+(CTL?" ctl":"");
+  $("meInfo").textContent="AIO Hub "+ST.version+" · agents: "+ST.engines.join(", ")+(ST.remote?" · remote":"");
+  $("voiceInfo").textContent=(ST.https?"Secure (HTTPS) connection: the mic records in the page. ":"Plain HTTP on your Wi-Fi: the mic button opens your phone's recorder (calls need HTTPS). ")+(ST.stt?"Speech-to-text ready. ":"Speech-to-text not installed on the PC. ")+(ST.tts?"Spoken replies ready.":"Spoken replies not installed.");
+  $("notiInfo").textContent=window.Notification?(Notification.permission==="granted"?"Notifications on.":"Progress shows inside the page. Turn on notifications to get them in the background."):"This browser has no system notifications; progress shows inside the page.";
+  document.querySelectorAll("#tabs .ctl").forEach(b=>b.hidden=!CTL);$("lockbtn").hidden=!(ST.level==="control");$("lockbtn").textContent=CTL?"🔓":"🔒";$("sesrow").hidden=!CTL;$("engrow").hidden=!CTL;
+  if(CTL){$("engsel").innerHTML='<option value="auto">Auto-route</option>'+ST.engines.map(e=>'<option>'+esc(e)+'</option>').join("");await loadSessions();if(SID)await syncSession(true);sesTimer=setInterval(()=>{if($("v-chat").classList.contains("on"))syncSession(false)},6000);pendTimer=setInterval(pollPending,4000);pollPending();
+   if(window.Notification&&Notification.permission==="granted")setTimeout(subscribePush,1500)}
+  const r=await api("/m/api/inbox?since=0");since=r.length?r[r.length-1].t:0;setInterval(poll,15000)}catch(e){}}
 const h=(location.hash.match(/pair=([A-Z0-9]+)/i)||[])[1];
-if(TOKEN){paired()}else{$("pair").hidden=false;if(h){$("code").value=h.toUpperCase();$("dopair").click()}}
+const ctlPair=/level=control/.test(location.hash);
+if(TOKEN){paired()}else{$("pair").hidden=false;if(ctlPair)$("pinrow").hidden=false;if(h){$("code").value=h.toUpperCase();if(!ctlPair)$("dopair").click();else $("pairpin").focus()}}
 </script></body></html>

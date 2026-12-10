@@ -94,11 +94,46 @@ def parse(task, context=""):
     return {"target": tgt, "source": src, "text": text, "text_from": where}
 
 
-def quality_of(code, cfg=None, model=""):
+AFRICAN = ("ha", "yo", "ig")
+QUALITY_NOTE["fair"] = ("FAIR with the dedicated NLLB translation model: short everyday sentences are usually understandable and often right, "
+                        "but names, idioms, tone marks and longer text can be wrong. Have a fluent speaker check anything that matters.")
+
+
+def use_nllb(cfg, tgt, src=None):
+    """Should this request go to the dedicated NLLB model? (African languages when it is installed and the setting allows it.)"""
+    from . import nllb
+    mode = cfg.get("engines", {}).get("translator", {}).get("african", "auto")
+    if mode in ("api", "llm"):
+        return False
+    other = src if tgt == "en" else tgt
+    if not ((tgt in AFRICAN or src in AFRICAN) and nllb.supports(tgt) and nllb.supports(src or "en")):
+        return False
+    return bool(nllb.best_installed(cfg.get("engines", {}).get("translator", {}).get("nllb_size")))
+
+
+def translate_nllb(cfg, text, tgt, src=None):
+    from . import nllb
+    size = nllb.best_installed(cfg.get("engines", {}).get("translator", {}).get("nllb_size"))
+    out = nllb.translate(text, src or "en", tgt, size)
+    return out, {"via": "local", "model": "nllb-200-distilled-" + size, "nllb": True}
+
+
+def back_translate_nllb(cfg, translated, tgt):
+    from . import nllb
+    size = nllb.best_installed(cfg.get("engines", {}).get("translator", {}).get("nllb_size"))
+    try:
+        return nllb.translate(translated, tgt, "en", size)
+    except Exception:
+        return ""
+
+
+def quality_of(code, cfg=None, model="", nllb=False):
     d = LANGS.get(code, {"q": "limited"})
     q = d["q"]
+    if nllb and code in AFRICAN:
+        q = "fair"
     note = QUALITY_NOTE[q]
-    if q in ("limited", "poor") and re.search(r"(32b|70b|72b)|gpt|claude|gemini|grok|llama-?3\.[13]-?(70|405)", model or "", re.I):
+    if q in ("limited", "poor") and not nllb and re.search(r"(32b|70b|72b)|gpt|claude|gemini|grok|llama-?3\.[13]-?(70|405)", model or "", re.I):
         note = "better with a large model than with the small local ones, but still imperfect for this language; have a fluent speaker check anything important."
     return q, note
 
@@ -210,5 +245,14 @@ def install_voice(voice):
 
 def table():
     """Language table for the launcher / docs."""
-    return [{"code": c, "name": d["name"], "quality": d["q"], "voice": d.get("voice") or ("English voice" if c in ("en", "pcm") else None),
-             "installed": voice_for(c) is not False if c in LANGS else False} for c, d in LANGS.items()]
+    return [{"code": c, "name": d["name"], "quality": ("fair" if (c in AFRICAN and _nllb_ready()) else d["q"]), "voice": d.get("voice") or ("English voice" if c in ("en", "pcm") else None),
+             "installed": voice_for(c) is not False if c in LANGS else False,
+             "engine": ("nllb" if (c in AFRICAN and _nllb_ready()) else "llm")} for c, d in LANGS.items()]
+
+
+def _nllb_ready():
+    try:
+        from . import nllb
+        return bool(nllb.installed_sizes())
+    except Exception:
+        return False

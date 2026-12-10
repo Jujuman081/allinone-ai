@@ -186,6 +186,10 @@ def main(argv):
     s.add_argument("what", choices=("quote", "indicators", "backtest"))
     s.add_argument("pair")
     s.add_argument("--strategy", default="ema_cross", choices=("ema_cross", "rsi_reversion", "mtf_trend"))
+    s = sub.add_parser("remote", help="optional remote access for the phone (Tailscale preferred, or Cloudflare Tunnel): prints/sets up the tunnel")
+    s.add_argument("tool", nargs="?", default="tailscale", choices=["tailscale", "cloudflare"])
+    s.add_argument("--run", action="store_true", help="run the start command (Tailscale only)")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("doctor", help="system check: paths, drive, ports, openssl fallback, runtimes (Windows-aware)")
     s.add_argument("--json", action="store_true")
     s.add_argument("--brief", action="store_true", help="only warnings and failures")
@@ -213,6 +217,11 @@ def main(argv):
             print()
         _print_result(r, a.json)
         return 0 if r.get("via") != "error" else 3
+    if a.cmd == "remote":
+        from . import remote
+        o = remote.setup(a.tool, run=a.run)
+        print(json.dumps(o, indent=1) if a.json else remote.render(o, a.tool))
+        return 0 if not o["ran"] or o["ran"].get("ok") else 1
     if a.cmd == "doctor":
         from . import doctor
         chk = doctor.run()

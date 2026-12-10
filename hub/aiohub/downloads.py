@@ -89,6 +89,12 @@ def install_addons(names, est_gb=0.0):
     return enqueue("addon", ",".join(names), "Add-on: " + ", ".join(names), est_gb, {"names": names})
 
 
+def nllb_model(size, est_gb=0.0):
+    from . import nllb
+    c = nllb.CATALOG[size]
+    return enqueue("nllb", size, "Translation model: " + c["label"], est_gb or c["gb"], {"size": size})
+
+
 def piper_voice(voice, est_gb=0.065):
     return enqueue("voice", voice, "Voice: " + voice, est_gb)
 
@@ -187,7 +193,7 @@ def _run(j):
     def progress(done, total):
         now = time.time()
         with _LOCK:
-            if j["kind"] == "addon":                       # several files in sequence: report the running sum
+            if j["kind"] in ("addon", "nllb", "voice"):       # several files in sequence: report the running sum
                 if done < multi["pd"]:
                     multi["base"] += multi["pt"]
                 multi["pd"], multi["pt"] = done, total or done
@@ -216,6 +222,9 @@ def _run(j):
             addons.pull_ollama([j["name"]])
         elif j["kind"] == "addon":
             addons.install(j["args"]["names"], log=lambda *a, **k: j.__setitem__("note", " ".join(str(x) for x in a)[-160:]))
+        elif j["kind"] == "nllb":
+            from . import nllb
+            nllb.install(j["args"]["size"], log=lambda *a, **k: j.__setitem__("note", " ".join(str(x) for x in a)[-160:]))
         elif j["kind"] == "voice":
             from . import translator
             translator.install_voice(j["name"])

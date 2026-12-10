@@ -944,19 +944,30 @@ def run_translator(cfg, task, session, skill=None, req=None):
     tgt, src, text = p["target"], p["source"], p["text"][:6000]
     ecfg = cfg["engines"]["translator"]
     activity.emit("tool_call", name="translate", args={"to": tr.LANGS[tgt]["name"], "chars": len(text), "from": p["text_from"]})
-    out, r = tr.translate(cfg, text, tgt, src, complete=lambda m, **k: llm.complete(cfg, "translator", m, stream=True, **k))
+    nl = False
+    if tr.use_nllb(cfg, tgt, src):
+        try:
+            out, r = tr.translate_nllb(cfg, text, tgt, src)
+            nl = bool(out)
+        except Exception as e:                           # dependency or model problem: fall back to the chat model, and say so
+            activity.emit("notice", text="translation model failed (" + str(e)[:80] + "); using the chat model")
+            out = ""
+    if not nl:
+        out, r = tr.translate(cfg, text, tgt, src, complete=lambda m, **k: llm.complete(cfg, "translator", m, stream=True, **k))
     if not out:
         why = "The model got stuck repeating itself on this text, which small models do in Hausa, Yoruba and Igbo. " if r.get("stuck") else "The model returned no translation. "
-        return {"text": why + "Try a shorter sentence, or pick a bigger model for the Translator in Settings (a 14B/32B model is noticeably better).", "via": r.get("via", "-"), "model": r.get("model", "-")}
-    q, note = tr.quality_of(tgt, cfg, r.get("model", ""))
+        return {"text": why + "Try a shorter sentence, or install the dedicated translation model (Settings → Translator, 0.7 GB) for Hausa, Yoruba and Igbo.", "via": r.get("via", "-"), "model": r.get("model", "-")}
+    q, note = tr.quality_of(tgt, cfg, r.get("model", ""), nllb=nl)
     d = tr.LANGS[tgt]
-    lines = [out, "", f"— {d['name']} · reliability: {q}. {note}" + (" " + tr.SPECIFIC_NOTE[tgt] if tgt in tr.SPECIFIC_NOTE and q != "high" else "")]
+    lines = [out, "", f"— {d['name']} · reliability: {q}. {note}" + (" " + tr.SPECIFIC_NOTE[tgt] if tgt in tr.SPECIFIC_NOTE and q not in ("high", "fair") else "")]
+    if tgt in tr.AFRICAN and not nl:
+        lines.append("Tip: for Hausa, Yoruba and Igbo install the dedicated translation model (Settings → Translator; 0.7 GB, runs on this PC) or add an API key.")
     verify = ecfg.get("verify", "limited")
     back = ""
-    if tgt != "en" and (verify == "always" or (verify == "limited" and q in ("limited", "poor")) or re.search(r"\b(check|verify|double[- ]check|back[- ]translat\w*)\b", task, re.I)):
+    if tgt != "en" and (verify == "always" or (verify == "limited" and q in ("limited", "poor", "fair")) or re.search(r"\b(check|verify|double[- ]check|back[- ]translat\w*)\b", task, re.I)):
         activity.emit("tool_call", name="back_translate", args={"from": d["name"]})
         try:
-            back = tr.back_translate(cfg, out, tgt, complete=lambda m, **k: llm.complete(cfg, "translator", m, stream=False, **k))
+            back = tr.back_translate_nllb(cfg, out, tgt) if nl else tr.back_translate(cfg, out, tgt, complete=lambda m, **k: llm.complete(cfg, "translator", m, stream=False, **k))
         except llm.LLMError:
             back = ""
         if back:

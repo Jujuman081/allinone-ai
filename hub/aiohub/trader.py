@@ -653,6 +653,13 @@ class Agent:
             if not ok:
                 audit("decision", pair=pair, action="blocked", direction=direction, reasons=why)
                 continue
+            if b.mode == "live" and cfg.get("phone", {}).get("confirm_live_trades"):         # every live order waits for an OK on the Full-control phone
+                from . import phone
+                desc = f"{direction.upper()} {size['units']} units {pair} at about {entry:.5f}, stop {sl:.5f}, target {tp:.5f}"
+                if not phone.request_live_approval(desc):
+                    audit("order_skipped", pair=pair, direction=direction, reason="not approved on the phone (denied, timed out or no phone)")
+                    continue
+                audit("order_approved_on_phone", pair=pair, direction=direction)
             try:
                 oid = b.open(pair, direction, size["units"], sl, tp)
                 audit("order_placed", pair=pair, direction=direction, units=size["units"], entry=entry, sl=sl, tp=tp, id=oid,

@@ -203,7 +203,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, phone.status(config.load_config()))
         if path == "/api/translator/languages":
             from . import translator
-            return self._send(200, {"languages": translator.table(), "notes": translator.QUALITY_NOTE})
+            from . import nllb
+            return self._send(200, {"languages": translator.table(), "notes": translator.QUALITY_NOTE, "nllb": nllb.status()})
         if path == "/api/screen/status":
             from . import screen
             cfg = config.load_config()
@@ -222,7 +223,8 @@ class H(BaseHTTPRequestHandler):
                                     "pulls": pulls_view(),
                                     "screen": {**cfg["screen"], "enabled": bool(cfg["engines"]["screen"].get("enabled"))},
                                     "scheduler": {k: cfg["scheduler"][k] for k in ("enabled", "os_notify", "play_on_server")},
-                                    "translator": {"verify": cfg["engines"]["translator"].get("verify", "limited")},
+                                    "translator": {"verify": cfg["engines"]["translator"].get("verify", "limited"), "african": cfg["engines"]["translator"].get("african", "auto"),
+                                                   "nllb_size": cfg["engines"]["translator"].get("nllb_size", "auto")},
                                     "phone": {"enabled": bool(cfg["phone"]["enabled"])}})
         if path == "/api/forex/chart":
             pair, iv = forex.norm_pair(q.get("pair", ["EURUSD"])[0]), q.get("interval", ["1d"])[0]
@@ -391,6 +393,12 @@ class H(BaseHTTPRequestHandler):
                     return self._send(400, {"error": "no valid add-on names"})
                 tot = sum(addons.sizes(b.get("vision", "auto"))[n] for n in names)
                 return self._send(200, downloads.install_addons(names, tot))
+            if act == "nllb":
+                from . import nllb
+                size = b.get("size", "600m")
+                if size not in nllb.CATALOG:
+                    return self._send(400, {"error": "unknown size"})
+                return self._send(200, {k: v for k, v in downloads.nllb_model(size).items() if k != "args"})
             if act == "voice":
                 from . import translator
                 v = translator.LANGS.get(b.get("lang", ""), {}).get("voice")
@@ -445,9 +453,33 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, phone.status(cfg))
             if act == "pair":
                 try:
-                    return self._send(200, phone.pairing_info(cfg))
+                    return self._send(200, phone.pairing_info(cfg, "control" if b.get("level") == "control" else "limited"))
                 except RuntimeError as e:
                     return self._send(400, {"error": str(e)})
+            if act == "set_pin":
+                try:
+                    phone.set_pin(b.get("pin"))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(200, phone.status(cfg))
+            if act == "control":                                  # enable / disable the Full-control level (and live-trade approvals)
+                if b.get("enabled") and not b.get("confirm"):
+                    return self._send(400, {"error": "confirm: true is required: a Full-control phone can run any agent on this PC"})
+                if "enabled" in b:
+                    cfg["phone"]["control_enabled"] = bool(b["enabled"])
+                if "confirm_live_trades" in b:
+                    cfg["phone"]["confirm_live_trades"] = bool(b["confirm_live_trades"])
+                config.save_config(cfg)
+                return self._send(200, phone.status(cfg))
+            if act == "remote":
+                if b.get("enabled") and not b.get("confirm"):
+                    return self._send(400, {"error": "confirm: true is required (see docs/REMOTE.md)"})
+                if "enabled" in b:
+                    cfg["phone"]["remote"]["enabled"] = bool(b["enabled"])
+                if isinstance(b.get("allowed_logins"), list):
+                    cfg["phone"]["remote"]["allowed_logins"] = [str(x)[:120] for x in b["allowed_logins"]][:20]
+                config.save_config(cfg)
+                return self._send(200, phone.status(cfg))
             if act == "revoke":
                 return self._send(200, {"ok": phone.revoke(b.get("id", ""))})
             if act == "revoke_all":
@@ -563,6 +595,10 @@ class H(BaseHTTPRequestHandler):
                     cfg["scheduler"][k] = bool(b["scheduler"][k])
         if "translator" in b and b["translator"].get("verify") in ("always", "limited", "never"):
             cfg["engines"]["translator"]["verify"] = b["translator"]["verify"]
+        if "translator" in b and b["translator"].get("african") in ("auto", "nllb", "api", "llm"):
+            cfg["engines"]["translator"]["african"] = b["translator"]["african"]
+        if "translator" in b and b["translator"].get("nllb_size") in ("auto", "600m", "1.3b"):
+            cfg["engines"]["translator"]["nllb_size"] = b["translator"]["nllb_size"]
         if "team" in b and "auto" in b["team"]:
             cfg["team"]["auto"] = bool(b["team"]["auto"])
         if "wake" in b:
