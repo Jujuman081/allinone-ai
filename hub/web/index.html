@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AIO Hub</title>
+<style>
+:root{--bg:#0f1115;--panel:#161a21;--panel2:#1d222b;--line:#2a303b;--text:#e6e8ec;--mute:#8b93a1;--acc:#4fb39a;
+--brain:#7aa2f7;--research:#e0af68;--tools:#9ece6a;--reasoning:#bb9af7;--guard:#f7768e}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);
+height:100vh;display:grid;grid-template-columns:250px 1fr 300px}
+aside,section{overflow:auto}aside{background:var(--panel);border-right:1px solid var(--line);padding:14px}
+#right{border-right:0;border-left:1px solid var(--line)}
+h1{font-size:17px;margin:0 0 2px;letter-spacing:.3px}h1 b{color:var(--acc)}.sub{color:var(--mute);font-size:12px;margin-bottom:14px}
+h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--mute);margin:18px 0 6px}
+button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 10px;cursor:pointer}
+button:hover{border-color:var(--acc)}.new{width:100%;background:var(--acc);color:#08140f;border:0;font-weight:600}
+.item{padding:6px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#cfd3da}
+.item:hover,.item.on{background:var(--panel2)}.item small{color:var(--mute)}
+main{display:flex;flex-direction:column;height:100vh;min-width:0}
+#log{flex:1;overflow:auto;padding:24px 8%}
+.msg{margin:0 0 18px;max-width:900px}.msg.user{margin-left:auto;background:var(--panel2);border:1px solid var(--line);
+border-radius:12px;padding:10px 14px;width:fit-content;max-width:80%;white-space:pre-wrap}
+.bot .body{white-space:pre-wrap}.meta{font-size:12px;color:var(--mute);margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tag{border-radius:99px;padding:1px 8px;font-size:11px;font-weight:600;color:#111}
+.t-brain{background:var(--brain)}.t-research{background:var(--research)}.t-tools{background:var(--tools)}
+.t-reasoning{background:var(--reasoning)}.t-guard{background:var(--guard)}
+details{margin-top:6px;font-size:12px;color:var(--mute)}details pre{white-space:pre-wrap;background:#0b0d11;padding:8px;border-radius:6px;max-height:260px;overflow:auto}
+.src a{color:var(--research)}
+#bar{border-top:1px solid var(--line);padding:12px 8%;background:var(--panel)}
+#pills{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.pill{padding:3px 10px;border-radius:99px;font-size:12px}
+.pill.on{background:var(--acc);color:#08140f;border-color:var(--acc)}
+#row{display:flex;gap:8px}textarea{flex:1;resize:none;height:56px;background:#0b0d11;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.eng{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.eng .n{font-weight:600;display:flex;justify-content:space-between}.eng .d{color:var(--mute);font-size:12px}
+.chk{display:flex;gap:8px;font-size:12px;padding:3px 0}.dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none}
+.ok{background:var(--tools)}.no{background:#555}.chk .d{color:var(--mute)}
+#skill{font-size:12px;color:var(--mute);margin-left:auto}.busy{opacity:.6;pointer-events:none}
+@media(max-width:900px){body{grid-template-columns:1fr}aside{display:none}}
+</style></head><body>
+<aside>
+  <h1>AIO <b>Hub</b></h1><div class="sub">four engines · local + API · <span id="ver"></span></div>
+  <button class="new" onclick="newChat()">+ New chat</button>
+  <h2>History</h2><div id="sessions"></div>
+  <h2>Skills</h2><div id="skills"></div>
+</aside>
+<main>
+  <div id="log"></div>
+  <div id="bar">
+    <div id="pills"></div>
+    <div id="row"><textarea id="q" placeholder="Ask anything. The brain routes it to research, tools or reasoning…"></textarea>
+    <button id="send" onclick="send()">Send</button></div>
+  </div>
+</main>
+<aside id="right">
+  <h2 style="margin-top:0">Engines <small id="profile"></small></h2><div id="engines"></div>
+  <h2>Startup checks</h2><div id="checks"></div>
+  <div class="sub" style="margin-top:10px" id="root"></div>
+  <button onclick="loadStatus()">Re-check</button>
+</aside>
+<script>
+const TOKEN="__AIO_TOKEN__";let SID=null,ENGINE="auto",SKILL=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(p,b){const r=await fetch(p,{method:b?"POST":"GET",headers:{"X-AIO-Token":TOKEN,"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});return r.json()}
+function pills(){$("pills").innerHTML=["auto","brain","research","tools","reasoning"].map(e=>`<button class="pill ${e==ENGINE?"on":""}" onclick="ENGINE='${e}';pills()">${e=="auto"?"Auto route":e}</button>`).join("")+
+ `<span id="skill">${SKILL?"skill: "+esc(SKILL)+' <a href="#" onclick="SKILL=null;pills();return false">✕</a>':""}</span>`}
+function render(m){
+ if(m.role=="user")return `<div class="msg user">${esc(m.content)}</div>`;
+ const hops=(m.handoffs||[]).map(h=>`<span class="tag t-${esc(h.from)}">${esc(h.from)}</span>→`).join("");
+ let x=`<div class="msg bot"><div class="meta">${hops}<span class="tag t-${esc(m.engine)}">${esc(m.engine)}</span>${esc(m.via||"")} · ${esc(m.model||"")}${(m.notes||[]).map(n=>" · "+esc(n)).join("")}</div><div class="body">${esc(m.content??m.text)}</div>`;
+ if(m.sources&&m.sources.length)x+=`<div class="src">`+m.sources.map(s=>`<div>[${s.n}] <a target="_blank" rel="noopener noreferrer" href="${esc(s.url)}">${esc(s.title)}</a></div>`).join("")+`</div>`;
+ if(m.steps&&m.steps.length)x+=`<details><summary>${m.steps.length} tool step(s)</summary><pre>${esc(m.steps.map(s=>"▸ "+s.tool+" "+JSON.stringify(s.args)+"\n"+s.result).join("\n\n"))}</pre></details>`;
+ if(m.thinking)x+=`<details><summary>reasoning</summary><pre>${esc(m.thinking)}</pre></details>`;
+ return x+"</div>"}
+async function loadSessions(){const s=await api("/api/sessions");$("sessions").innerHTML=s.map(x=>`<div class="item ${x.id==SID?"on":""}" data-n="${esc(x.id)}" onclick="openS(this.dataset.n)">${esc(x.title)} <small>${x.count/2|0}</small></div>`).join("")||'<div class="sub">No chats yet</div>'}
+async function loadSkills(){const s=await api("/api/skills");$("skills").innerHTML=s.map(x=>`<div class="item" title="${esc(x.description)}" data-n="${esc(x.name)}" onclick="SKILL=this.dataset.n;pills()">${esc(x.name)} <small>${esc(x.engine)}</small></div>`).join("")}
+async function loadStatus(){const s=await api("/api/status");$("ver").textContent="v"+s.version;$("profile").textContent="· "+s.profile+(s.portable?" · portable":"");
+ $("engines").innerHTML=s.engines.map(e=>`<div class="eng"><div class="n"><span><span class="tag t-${e.name}">${e.name}</span></span><small>${esc(e.mode)}</small></div><div class="d">${esc(e.help)}</div><div class="d">local: ${esc(e.local_model)}${e.api_model?"<br>api: "+esc(e.api_model):""}${e.name=="brain"?"<br>runtime: "+esc(e.runtime):""}</div></div>`).join("");
+ $("checks").innerHTML=s.checks.map(c=>`<div class="chk"><span class="dot ${c.ok?"ok":"no"}"></span><div>${esc(c.name)}<div class="d">${esc(c.detail)}</div></div></div>`).join("");$("root").textContent="Data: "+s.root}
+async function openS(id){SID=id;const s=await api("/api/session/"+id);$("log").innerHTML=s.messages.map(render).join("");$("log").scrollTop=1e9;loadSessions()}
+function newChat(){SID=null;$("log").innerHTML='<div class="sub" style="text-align:center;margin-top:20vh">New chat. Everything stays in this folder / drive.</div>';loadSessions()}
+async function send(){const q=$("q").value.trim();if(!q)return;$("q").value="";if(!SID)$("log").innerHTML="";
+ $("log").insertAdjacentHTML("beforeend",render({role:"user",content:q})+'<div class="msg bot" id="wait"><div class="meta">working…</div></div>');$("log").scrollTop=1e9;$("bar").classList.add("busy");
+ try{const r=await api("/api/chat",{message:q,session:SID,engine:ENGINE,skill:SKILL});SID=r.session;$("wait").outerHTML=render(r)}
+ catch(e){$("wait").outerHTML=`<div class="msg bot"><div class="body">Error: ${esc(e)}</div></div>`}
+ $("bar").classList.remove("busy");$("log").scrollTop=1e9;loadSessions()}
+$("q").addEventListener("keydown",e=>{if(e.key=="Enter"&&!e.shiftKey){e.preventDefault();send()}});
+pills();newChat();loadSkills();loadStatus();
+</script></body></html>

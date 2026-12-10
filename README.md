@@ -1,28 +1,139 @@
-# All-in-One AI ("JARVIS")
+# All-in-One AI — AIO Hub v2 (four engines, local + API, USB-portable)
 
-One free, self-hosted assistant that can **code**, **reverse-engineer files**, **talk**, **write drama/video scripts**,
-**assemble videos**, **swap faces (optional, consented images only)** and **solve general problems**.
+**One assistant, four cooperating engines, one launcher.** Runs on your own PC with local models, uses an
+OpenAI-compatible API model when you add a key, and can live entirely on a **USB drive** you plug into any
+Windows 10/11 PC (Linux/macOS too). Free and open source (MIT). Guardrails always on.
 
-**Default = fully local** (stock open-weight model on your machine via Ollama). An optional **API-key backend** can
-point at any OpenAI-compatible host (OpenAI, OpenRouter, Together, Groq, …) using *your* key. Guardrails stay on
-in both modes.
+| Engine | What it does | Default local model (8B tier) | With an API key |
+|---|---|---|---|
+| 🧠 **Brain** (router) | chats, plans, remembers; picks the engine for each task; runs on **OpenClaw** when installed | Qwen3 8B (Q4_K_M) | your `AIO_API_MODEL` |
+| 🔎 **Research** | web search → reads pages → sourced summary with [1] [2] citations | Qwen3 8B | your `AIO_API_MODEL` |
+| 🛠 **Tools** | files, shell (PowerShell/bash) and Python inside a sandboxed workspace folder | Qwen3 8B | your `AIO_API_MODEL` |
+| 🧮 **Reasoning** | maths, logic, careful multi-step decisions; thinking shown separately | DeepSeek-R1 8B distill (`deepseek-r1:8b`) | `AIO_API_REASONING_MODEL` |
 
-Built from existing open-source parts, wired together by one installer:
+| Feature | Details |
+|---|---|
+| **Routing + hand-offs** | Fast rules pick the engine; ambiguous tasks are classified by the brain model. Any engine can reply `HANDOFF <engine>: <task>` and the hub passes it on (max 2 hops). OpenClaw gets `aio-research` / `aio-tools` / `aio-reasoning` skills so it can call the other engines itself. |
+| **Local + API together** | Per engine `mode`: `local`, `api` or **`hybrid`** (default): local first, falls back to the API if the local model fails or is missing, and escalates long reasoning jobs to the API. No key = fully local. |
+| **Portable / USB** | Runtime (Ollama/llama.cpp, portable Python, Node + OpenClaw), models, memory, skills, chat history and settings all stay in one folder. Double-click `AIO-Start.bat` on another PC — nothing to install. |
+| **Launcher** | Dark desktop-style web UI at `http://127.0.0.1:8090/`: chat history sidebar, skills, engine picker, engine cards and startup checks (Python, Node.js, Ollama, models, OpenClaw, API key, RAM, GPU, disk). |
+| **One-command install** | Windows PowerShell one-liner or Linux/macOS `curl | bash`; detects RAM + GPU and picks the model tier. |
+| **Memory + skills** | `remember that …` saves facts (refuses secrets). Skills are small Markdown files in `data/skills/`. |
+| **Safety** | Refuses spyware/stalkerware, credential theft, malware, fraud, weapons, CSAM — in every engine and in API mode. Binds to 127.0.0.1 only, per-install token, keys never logged or returned (redaction). |
+| **OpenAI-compatible endpoint** | `POST /v1/chat/completions` with model `aio-auto`, `aio-research`, … so other apps can use the hub. |
 
-| Part | What it does | Source |
+## Install — one command
+
+**Windows 10/11** (PowerShell, no admin needed — installs to `%LOCALAPPDATA%\AllInOneAI` + desktop shortcut):
+
+```powershell
+irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1 | iex
+```
+
+**Windows → USB drive / any folder** (everything goes to `E:\AllInOneAI`):
+
+```powershell
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1))) -Portable E:\
+```
+
+Options: `-Model auto|1.7b|4b|8b|14b|32b` · `-Reasoning auto|same|<ollama tag>` · `-Mode hybrid|local|api` · `-NoOpenClaw` · `-NoModels`
+
+**Linux / macOS** (no sudo; installs to `~/AllInOneAI`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/get.sh | bash
+```
+
+**Linux / macOS → USB drive:**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/get.sh | bash -s -- --portable /media/$USER/MYUSB
+```
+
+Options: `--model …` · `--reasoning …` · `--mode hybrid|local|api` · `--no-openclaw` · `--no-models` · `--system-ollama` ·
+`--import-models DIR` (reuse models you already downloaded) · `--full` (also run the classic v1 installer below).
+Linux needs `curl`, `python3` ≥ 3.9 and `zstd` (`sudo apt install zstd`).
+
+Then: **Windows** double-click `AIO-Start.bat` · **Linux** `./aio-start.sh` · **macOS** `AIO-Start.command`. The browser opens the launcher.
+
+## USB drive (carry it anywhere)
+
+1. Use a **USB 3.x** drive, **32 GB+** (8B tier ≈ 2.5 GB runtime + 5.2 GB brain model + 5.2 GB reasoning model).
+2. Format it **exFAT** (or NTFS). FAT32 cannot hold files over 4 GB — the installer refuses FAT32.
+3. Run the portable command above with your drive letter (`-Portable E:\`).
+4. On any Windows 10/11 PC: open the drive → `AllInOneAI` → double-click **`AIO-Start.bat`**. Close with `AIO-Stop.bat`.
+
+```
+E:\AllInOneAI\
+  AIO-Start.bat  AIO-Stop.bat  README-PORTABLE.txt
+  app\       program (hub, launchers, scripts)          runtime\  python\  ollama\  node\  openclaw\
+  models\    model files (OLLAMA_MODELS)                data\     config\ (engines.json, api.env)  history\  memory\  skills\  workspace\  logs\
+```
+
+The first answer after plugging in is slower (the model loads from the stick). Nothing is written to the host PC
+except your browser's normal history. A drive built on Windows runs on Windows PCs; run the Linux/macOS command
+into the same folder to add those runtimes too.
+
+## Local + API models
+
+Add a key (optional) in `data/config/api.env` (portable) — the installer creates it from `api-backend.env.example`:
+
+```ini
+AIO_API_BASE_URL=https://openrouter.ai/api/v1      # any OpenAI-compatible host: OpenAI, OpenRouter, Groq, Together…
+AIO_API_KEY=sk-...                                  # stays in this git-ignored file, never printed or logged
+AIO_API_MODEL=openai/gpt-4o-mini
+AIO_API_REASONING_MODEL=deepseek/deepseek-r1        # optional, for the reasoning engine
+```
+
+Modes (`aio-hub config profile hybrid`, or per engine `aio-hub config engines.reasoning.mode api`):
+`local` = never call the API · `api` = always API · **`hybrid`** = local first, API on failure / empty answer /
+long reasoning input (`hybrid.escalate_chars`, default 6000). Optional search keys: `AIO_SEARXNG_URL`,
+`AIO_BRAVE_API_KEY`, `AIO_TAVILY_API_KEY` (otherwise DuckDuckGo, then Wikipedia).
+
+## Hardware guidance
+
+| Your PC | Tier picked by `auto` | Notes |
 |---|---|---|
-| [Ollama](https://ollama.com) | runs the local model | official installer |
-| Qwen3 + Llama 3.3 70B | the "brain": **8B / 14B / 32B / 70B** (user-selectable) | Ollama library (llama.cpp) |
-| [OpenClaw](https://github.com/openclaw/openclaw) | agent runtime, web UI, skills | npm `openclaw` |
-| jadx, apktool, radare2, binwalk, binutils | reverse engineering (CLI) | official releases / distro |
-| Piper + faster-whisper | local text-to-speech (British male) and speech-to-text | pip |
-| [FaceFusion](https://github.com/facefusion/facefusion) *(optional)* | face swap, CPU, safeguards on | official repo |
-| Ghidra headless *(optional)* | deeper RE | official release |
-| Flutter + Android SDK/NDK + JDK 17 *(optional)* | build release APKs | official downloads |
-| smali/baksmali, APKEditor, bundletool, zipalign, apksigner, adb *(optional)* | open/modify/merge/sign/debug APKs | official releases |
-| Qwen2.5-Coder *(optional)* | alternate code model (7B or 14B by tier) | Ollama library |
+| 16 GB RAM + GTX 1050 4 GB (e.g. HP Pavilion) | **8B** + DeepSeek-R1 8B | the daily driver; partial GPU offload, ~5–10 tok/s |
+| 8–16 GB RAM, no GPU | 8B | CPU only: usable, first reply slower |
+| 24–31 GB RAM | 14B | stronger answers |
+| 32 GB+ RAM or 12 GB+ VRAM | 32B | |
+| 4–7 GB RAM | 4B + DeepSeek-R1 1.5B | basic; add an API key for hard tasks (hybrid) |
 
-## One-click install (Linux / macOS)
+Only one model is kept in memory at a time on small machines (`OLLAMA_MAX_LOADED_MODELS=1`), so the brain and the
+reasoning model swap instead of both filling RAM. OpenClaw adds ~1.5 GB RAM; skip it with `-NoOpenClaw` on 8 GB PCs.
+
+## Command line
+
+```bash
+aio-hub serve --open                  # launcher UI
+aio-hub ask "latest naira to dollar rate"           # auto-routed (research)
+aio-hub ask --engine tools "make a csv of 1..10 squared"
+aio-hub ask --engine reasoning --skill step-by-step "..."
+aio-hub route "..."                   # which engine would take it (no model call)
+aio-hub status                        # engines + startup checks
+aio-hub detect                        # RAM/GPU -> recommended tier
+aio-hub config profile hybrid         # or engines.brain.local_model qwen3:14b-q4_K_M
+aio-hub remember "I prefer short answers"
+```
+
+## Credits (open-source parts, used under their licenses)
+
+| Component | Use | License |
+|---|---|---|
+| [OpenClaw](https://github.com/openclaw/openclaw) | brain agent runtime + skills | MIT |
+| [Ollama](https://github.com/ollama/ollama) / [llama.cpp](https://github.com/ggml-org/llama.cpp) | local model runtime | MIT / MIT |
+| [Qwen3](https://huggingface.co/Qwen) | brain / research / tools models | Apache-2.0 |
+| [DeepSeek-R1 distills](https://huggingface.co/deepseek-ai) | reasoning model | MIT (Qwen-based weights: Apache-2.0) |
+| [Python](https://www.python.org) embeddable · [Node.js](https://nodejs.org) | portable runtimes | PSF-2.0 · MIT |
+| DuckDuckGo HTML / Wikipedia API (optional SearXNG, Brave, Tavily) | web search for the research engine | their own terms; not bundled |
+
+AIO Hub's code, launcher UI and names are original to this project; it is not affiliated with any commercial
+"AI USB drive" product.
+
+---
+
+## Classic full install (Linux / macOS, v1 modules)
 
 ```bash
 git clone <this-repo-url> allinone-ai && cd allinone-ai
@@ -117,6 +228,14 @@ See `modules/_template/README.md`.
 ## Layout
 
 ```
+install.ps1                Windows one-command installer (normal or -Portable USB)
+get.sh                     Linux/macOS one-command bootstrap (curl | bash)
+hub/                       AIO Hub: aio_hub.py + aiohub/ (router, engines, llm, guard, store, server), web/ launcher UI,
+                           skills/, openclaw-skills/ (hand-off skills), tests/ (offline tests with fake model servers)
+portable/                  launchers (start/stop .ps1 + .sh), env, README-PORTABLE.txt
+scripts/portable-install.sh  self-contained install into one folder / USB (Linux/macOS)
+scripts/ollama_store.py    model store tool: import existing models, resumable direct pull (no Ollama downloader needed)
+modules/four-engines/      wires AIO Hub into the classic install (aio hub)
 install.sh                 modular one-click installer (--model 8b|14b|32b|70b, --engine llamacpp|airllm, --backend local|api)
 api-backend.env.example    template for hosted API keys (copy → api-backend.env, git-ignored)
 airllm.env.example         template for optional AirLLM engine (slow 70B-on-low-RAM path)
@@ -132,8 +251,9 @@ templates/                 Modelfile, Ollama env, OpenClaw tuning, persona
 
 ## Uninstall
 
+AIO Hub v2 (normal or portable): run `AIO-Stop.bat` / `aio-stop.sh`, then delete the `AllInOneAI` folder (and the desktop shortcut). Classic v1:
 `aio stop; npm rm -g openclaw; rm -rf ~/.allinone-ai ~/.openclaw ~/allinone-output; ollama rm allinone-brain` (and remove Ollama if you want).
 
 ## License
 
-MIT (see `LICENSE`; fill in the copyright holder). Third-party components keep their own licenses (FaceFusion: OpenRAIL-AS).
+MIT, © Juju Man (see `LICENSE`). Third-party components keep their own licenses — see **Credits** above (FaceFusion: OpenRAIL-AS).

@@ -66,3 +66,10 @@ airllm.env
 **/airllm.env
 airllm-venv/
 **/airllm-venv/
+
+# AIO Hub v2 runtime data (when a portable root is created inside the repo by mistake)
+api.env
+hub-token
+/data/
+/runtime/
+/AllInOneAI/

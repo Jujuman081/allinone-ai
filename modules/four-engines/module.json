@@ -1,0 +1,15 @@
+{
+  "name": "four-engines",
+  "description": "AIO Hub: brain (OpenClaw) + research + tools + reasoning engines, local/API/hybrid models, launcher UI on :8090.",
+  "version": "2.0.0",
+  "depends": [],
+  "default": true,
+  "heavy": false,
+  "apt": [],
+  "brew": [],
+  "install": "install.sh",
+  "skills": [],
+  "commands": ["aio-hub"],
+  "test": "test.sh",
+  "use_when": "a task needs web research, file/shell tools or a dedicated reasoning model; or to open the four-engine launcher"
+}

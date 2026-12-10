@@ -94,5 +94,6 @@ case "$1" in
   new-module) shift; "$AIO_HOME/bin/aio-registry" new "$@" ;;
   sync) "$AIO_HOME/bin/aio-registry" sync ;;
   memory) shift; "$AIO_HOME/bin/aio-memory" "$@" ;;
-  *) echo "usage: aio {start|stop|restart|status|chat \"msg\"|modules|test [NAME]|new-module NAME [--script F ...]|memory add|search|list|sync|say|listen|token-path|approve|tunnel}"; exit 2 ;;
+  hub) shift; AIO_ROOT="${AIO_ROOT:-$AIO_HOME}" exec aio-hub "${@:-serve}" ;;
+  *) echo "usage: aio {start|stop|restart|status|chat \"msg\"|modules|test [NAME]|new-module NAME [--script F ...]|memory add|search|list|sync|hub [serve|ask|status]|say|listen|token-path|approve|tunnel}"; exit 2 ;;
 esac
