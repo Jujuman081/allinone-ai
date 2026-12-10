@@ -29,6 +29,7 @@ main{display:flex;flex-direction:column;height:100vh;min-width:0;position:relati
 .tag{border-radius:99px;padding:1px 8px;font-size:11px;font-weight:600;color:#111;background:#9aa4b5}
 .t-brain{background:#7aa2f7}.t-research{background:#e0af68}.t-tools{background:#9ece6a}.t-reasoning{background:#bb9af7}.t-coding{background:#73daca}.t-documents{background:#ff9e64}
 .t-vision{background:#f7768e}.t-voice{background:#2ac3de}.t-image{background:#c0caf5}.t-forex{background:#e0c068}.t-guard{background:var(--bad)}
+.t-translator{background:#8bd5ca}.t-scheduler{background:#f5bde6}.t-screen{background:#91d7e3}.t-team{background:#a6adc8}
 .mode{background:var(--panel2);color:var(--mute);border:1px solid var(--line)}.mode.m-deep{color:#c9b8ff;border-color:#5a46b3}.mode.m-light{color:#8ff0d8;border-color:#237a68}
 details{margin-top:6px;font-size:12px;color:var(--mute)}details pre{white-space:pre-wrap;background:#080a0f;padding:8px;border-radius:6px;max-height:260px;overflow:auto}
 .src a{color:var(--warn)}.bot img{max-width:min(512px,100%);border-radius:12px;border:1px solid var(--line);margin-top:8px;display:block;animation:imgin .6s var(--ease) both}
@@ -151,10 +152,25 @@ aside:first-of-type{padding-bottom:34px}
 body.reduce *,body.reduce *::before,body.reduce *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 body.reduce #splash{display:none}
 @media(max-width:1000px){body{grid-template-columns:1fr}aside{display:none}}
+
+/* v2.2: schedule, downloads, notifications, phone pairing */
+#bellbtn{position:relative;margin-left:auto;padding:4px 9px}#bellbadge{position:absolute;top:-4px;right:-4px;min-width:16px;height:16px;border-radius:9px;background:var(--bad);color:#fff;font:700 10px/16px system-ui;text-align:center;display:none;font-style:normal}
+#bellbadge.on{display:block;animation:pop .35s var(--ease)}@keyframes pop{from{transform:scale(.3)}to{transform:none}}
+#dlpill{display:none;align-items:center;gap:6px;font-size:12px;color:#8ff0d8;border:1px solid #237a68;border-radius:99px;padding:2px 10px;cursor:pointer;margin-left:6px}#dlpill.on{display:inline-flex}
+#dlpill i{display:inline-block;width:46px;height:5px;border-radius:3px;background:#1d2a28;overflow:hidden;position:relative}#dlpill i b{position:absolute;inset:0 auto 0 0;background:var(--g);width:0;transition:width .5s var(--ease)}
+#toasts{position:fixed;right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;z-index:50;max-width:340px}
+.toast{background:#151a26ee;border:1px solid #2c3550;border-left:3px solid var(--acc);border-radius:10px;padding:9px 12px;box-shadow:0 10px 30px #0008;cursor:pointer;animation:toastin .4s var(--ease) both}.toast b{display:block;margin-bottom:2px}.toast.out{opacity:0;transform:translateX(30px);transition:.4s}
+@keyframes toastin{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+.job{display:flex;gap:10px;align-items:center;padding:8px 4px;border-bottom:1px solid var(--line)}.job .jt{flex:1;min-width:0}.job .jt div:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.job button{padding:3px 8px}.badge{font-size:11px;border-radius:99px;padding:1px 8px;border:1px solid var(--line);color:var(--mute)}.badge.run{color:#8ff0d8;border-color:#237a68}.badge.err{color:var(--bad);border-color:#7a2b3a}.badge.pause{color:var(--warn);border-color:#6b5a1f}
+.pbar{height:7px;border-radius:4px;background:#1a2030;overflow:hidden;margin:6px 0 2px}.pbar b{display:block;height:100%;width:0;background:var(--g);border-radius:4px;transition:width .6s var(--ease)}.pbar.run b{background-size:200% 100%;animation:barflow 1.6s linear infinite}
+@keyframes barflow{to{background-position:-200% 0}}
+#pairqr{background:#fff;border-radius:12px;padding:10px;display:inline-block;animation:viewin .4s var(--ease) both}#pairqr svg{display:block;width:230px;height:230px}
+.lang{display:inline-block;margin:2px 4px 2px 0}.q-high{color:#8ff0d8}.q-good{color:#a6e3a1}.q-limited{color:var(--warn)}.q-poor{color:var(--bad)}
 </style></head><body>
 <div id="splash"><div class="logo">AIO <b>Hub</b></div><div class="ringl"></div><div class="by">Built by <span class="brandmark">JUJUMAN</span></div><div class="ld"><i></i></div><div class="sub" id="splashmsg">starting engines…</div></div>
 <aside>
-  <h1>AIO <b>Hub</b></h1><div class="sub">12 agents · local + API · <span id="ver"></span></div>
+  <h1>AIO <b>Hub</b></h1><div class="sub">15 agents · local + API · <span id="ver"></span></div>
   <button class="new" onclick="newChat()">+ New chat</button>
   <h2>History</h2><div id="sessions"></div>
   <h2>Skills</h2><div id="skills"></div>
@@ -162,7 +178,7 @@ body.reduce #splash{display:none}
   <div class="footer">Built by <b class="brandmark">JUJUMAN</b><br>AIO Hub <span id="ver2"></span> · MIT</div>
 </aside>
 <main>
-  <div id="tabs"><span id="tabline"></span><button class="tab on" data-t="chatv">Chat</button><button class="tab" data-t="docsv">Documents</button><button class="tab" data-t="memv">Memory</button><button class="tab" data-t="forexv">Forex</button><span id="wakepill" title="Always-listening is ON: click to turn off"><i></i><span id="wakel">listening</span></span><button id="wbtnTab" title="Open the live Watch panel">👁 Watch</button></div>
+  <div id="tabs"><span id="tabline"></span><button class="tab on" data-t="chatv">Chat</button><button class="tab" data-t="docsv">Documents</button><button class="tab" data-t="memv">Memory</button><button class="tab" data-t="forexv">Forex</button><button class="tab" data-t="schedv">Schedule</button><button class="tab" data-t="dlv">Downloads</button><span id="dlpill" title="Downloads in progress"><span id="dlpt">⬇</span><i><b id="dlpb"></b></i></span><span id="wakepill" title="Always-listening is ON: click to turn off"><i></i><span id="wakel">listening</span></span><button id="bellbtn" title="Notifications and reminders">🔔<i id="bellbadge"></i></button><button id="wbtnTab" title="Open the live Watch panel">👁 Watch</button></div>
   <div id="chatv" class="view show">
     <div id="log"></div>
     <div id="bar">
@@ -185,6 +201,15 @@ body.reduce #splash{display:none}
       <div class="row"><label style="margin:0"><input type="checkbox" id="m_on" style="width:auto"> Use memory</label><label style="margin:0"><input type="checkbox" id="m_auto" style="width:auto"> Learn automatically from chats</label><label style="margin:0"><input type="checkbox" id="m_skl" style="width:auto"> Offer to save skills</label><button id="memexp">Export</button><button id="memall" class="kill">Forget everything</button></div>
       <div id="memmsg" class="sub"></div><div id="memlist"></div></div>
     <div class="card"><h2 style="margin-top:0">Learned skills</h2><div class="sub">After a successful multi-step job I offer to save its steps. The router reuses a skill when a later request matches.</div><div id="sklist"></div></div></div></div>
+  <div id="schedv" class="view"><div class="pad">
+    <div class="card"><h2 style="margin-top:0">Automations &amp; reminders</h2><div class="sub">Say it in plain English. Runs while the hub is running (the launcher can be closed). Times are this PC's local time. Unattended jobs only use read-only agents (no shell, browser, screen or image maker).</div>
+      <div class="row"><input id="schq" placeholder="e.g. every morning at 7 research Lagos news and read it by voice" style="flex:1;min-width:260px"><button id="schadd" class="new" style="width:auto">Add</button></div>
+      <div class="row" id="schex"></div><div class="sub" id="schmsg"></div><div id="schlist"></div></div>
+    <div class="card"><h2 style="margin-top:0">Recent alerts</h2><div id="alerts"></div></div></div></div>
+  <div id="dlv" class="view"><div class="pad">
+    <div class="card"><h2 style="margin-top:0">Downloads</h2><div class="sub">Models and add-ons download one at a time into your data folder. Pause or close the launcher any time: partial files are kept and resume. <span id="dlfree"></span></div>
+      <div class="row"><input id="dlmodel" list="modellist" placeholder="Download a model, e.g. qwen3:14b-q4_K_M" style="flex:1;min-width:240px"><button id="dlgo" class="new" style="width:auto">Download</button></div>
+      <div id="dladd" class="row"></div><div id="dllist"></div></div></div></div>
   <div id="forexv" class="view"><div class="pad">
     <div class="warnbox" id="fxdisc"></div><br>
     <div class="card"><div id="ticker"><span id="tpair" class="tag t-forex">EURUSD</span><span id="tp">-</span><span id="tc"></span><span id="tsrc"></span></div><div class="row"><select id="pair"></select><select id="iv"><option>1d</option><option>1h</option><option>15m</option></select><button id="fxload">Chart</button><span id="fxquote" class="sub"></span></div>
@@ -229,12 +254,28 @@ body.reduce #splash{display:none}
   <label>Sensitivity: <span id="s_wsv"></span> (higher catches more, but also false triggers)</label><input type="range" id="s_wsens" min="0" max="100" style="width:100%;padding:0">
   <div class="row"><select id="s_weng"><option value="whisper">whisper (tiny.en, default)</option><option value="vosk">vosk (optional)</option><option value="openwakeword">openWakeWord (optional)</option></select><label style="margin:0"><input type="checkbox" id="s_wchime" style="width:auto"> Chime on wake</label></div>
   <div class="row" style="margin-top:6px"><button id="s_wtest">🎤 Test: say the name</button><button id="s_wself">🔊 Self-test (synthesized)</button></div><div id="s_wlvl"><i></i></div><div class="sub" id="s_wres"></div>
+  <h2>Screen helper</h2>
+  <div class="sub">Ask "what's on my screen?" and I take a screenshot and look at it with the local vision model. OFF by default. I only look when you ask, show you the screenshot, keep just the last few on this PC, and never use it from the phone or from scheduled jobs.</div>
+  <div class="row"><label style="margin:0"><input type="checkbox" id="s_screen" style="width:auto"> Screen helper ON</label><label style="margin:0"><input type="checkbox" id="s_screenlocal" style="width:auto"> Local vision model only (never send screenshots to an API)</label></div>
+  <div class="row" style="margin-top:6px"><button id="s_screentest">Test capture</button><button id="s_screenpurge">Delete saved screenshots</button><span class="sub" id="s_screenmsg"></span></div><div id="s_screenimg"></div>
+  <h2>Scheduler</h2>
+  <div class="row"><label style="margin:0"><input type="checkbox" id="s_snotify" style="width:auto"> Desktop notification</label><label style="margin:0"><input type="checkbox" id="s_splay" style="width:auto"> Play voice alerts on this PC's speakers</label></div>
+  <h2>Translator</h2>
+  <div class="sub">English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba, Igbo (+ Spanish, Portuguese, German, Swahili). Small local models are much weaker in the African languages: replies say so and show a back-translation.</div>
+  <div class="row"><label style="margin:0">Back-translation check:</label><select id="s_tverify"><option value="limited">for weaker languages (default)</option><option value="always">always</option><option value="never">never</option></select></div><div id="s_langs" style="margin-top:6px"></div>
+  <h2>Phone companion</h2>
+  <div class="sub">Use your assistant from a phone on the same Wi-Fi (chat, voice, alerts). OFF by default. LAN only (nothing goes through the internet), paired with a QR code, and the phone can only use read-only agents: never the shell, browser, screen, Full PC access or settings.</div>
+  <div class="row"><button id="s_phoneon">Turn on</button><button id="s_phonepair">Pair a phone…</button><span class="sub" id="s_phonemsg"></span></div><div id="s_devices"></div>
   <h2>Full PC access (tools agent)</h2>
   <div class="warnbox">OFF by default. When ON the tools agent can read/write files anywhere and run shell commands beyond the sandbox. It still asks you to approve deleting, formatting, registry/system changes, installs/uninstalls and shutdowns. Every command is logged to data/logs/commands.jsonl. Spyware, keylogger, credential-theft and malware requests are refused regardless. A mistake by the AI can still damage your files: keep backups.</div>
   <div class="row" style="margin-top:6px"><label style="margin:0"><input type="checkbox" id="s_full" style="width:auto"> Full PC access</label><input id="s_phrase" placeholder="type the confirmation phrase to turn ON" style="flex:1"></div><div class="sub" id="s_phr"></div>
   <h2>Forex live limits</h2><div class="sub">Defaults are the safe ones. Raising them raises your risk.</div><div id="s_lim" class="grid"></div>
   <div class="row" style="margin-top:12px"><button id="s_save" class="new" style="width:auto">Save</button><button onclick="$('dlg').close()">Close</button><span id="s_msg" class="sub"></span></div>
 </dialog>
+<dialog id="pairdlg"><h2 style="margin-top:0">Pair your phone</h2><div class="sub">Same Wi-Fi as this PC. Scan with the phone camera, open the link, and it pairs by itself. The code works once and expires in <b id="pairtime"></b>.</div>
+  <div style="text-align:center;margin:12px 0"><div id="pairqr"></div></div><div class="sub" id="pairurl" style="word-break:break-all"></div><div class="sub" id="pairnote"></div>
+  <div class="row" style="margin-top:10px"><button id="pairnew">New code</button><button onclick="$('pairdlg').close()">Close</button></div></dialog>
+<div id="toasts"></div>
 <script>
 const TOKEN="__AIO_TOKEN__";let LASTRUN=null,SID=null,ENGINE="auto",SKILL=null,MODE="auto",IMGS=[],SPEAK=false,ST=null,SETT=null;
 const $=id=>document.getElementById(id);
@@ -248,13 +289,13 @@ function tween(from,to,ms,fn,done){if(RM()||ms<=0){fn(to);done&&done();return}co
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const H={"X-AIO-Token":TOKEN,"Content-Type":"application/json"};
 async function api(p,b){const r=await fetch(p,{method:b?"POST":"GET",headers:H,body:b?JSON.stringify(b):undefined});let j;try{j=await r.json()}catch(e){j={error:"bad response"}}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j}
-const VIEWS=["chatv","docsv","memv","forexv"];
+const VIEWS=["chatv","docsv","memv","forexv","schedv","dlv"];
 if(location.search.includes("watch=1"))document.body.classList.add("watchonly");let curView="chatv";
 function moveLine(){const t=document.querySelector(".tab.on");if(t){const l=$("tabline");l.style.width=t.offsetWidth+"px";l.style.transform=`translateX(${t.offsetLeft}px)`}}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const to=b.dataset.t;if(to==curView)return;const dir=VIEWS.indexOf(to)>VIEWS.indexOf(curView)?1:-1;
  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x==b));moveLine();
  VIEWS.forEach(v=>{const el=$(v);el.classList.remove("show");if(v==to){el.style.setProperty("--dx",(18*dir)+"px");void el.offsetWidth;el.classList.add("show")}});curView=to;
- if(to=="docsv")loadDocs();if(to=="memv")loadMem();if(to=="forexv")loadForex();else stopTicker()});
+ if(to=="docsv")loadDocs();if(to=="memv")loadMem();if(to=="forexv")loadForex();else stopTicker();if(to=="schedv")loadSched();if(to=="dlv")loadDl()});
 addEventListener("resize",moveLine);
 function pills(){const en=ST?ST.engines:[];$("pills").innerHTML=["auto",...(en.length?en.map(e=>e.name):["brain","research","tools","reasoning"])].map(e=>{const x=en.find(y=>y.name==e);const off=x&&!x.enabled;return `<button class="pill ${e==ENGINE?"on":""} ${off?"off":""}" title="${esc(x?x.help+(off?" (add-on not installed)":""):"route automatically")}" onclick="ENGINE='${e}';pills()">${e=="auto"?"Auto (agents team up)":e}</button>`}).join("")+
  `<span id="skill">${SKILL?"skill: "+esc(SKILL)+' <a href="#" onclick="SKILL=null;pills();return false">✕</a>':""}</span><span class="seg" title="Thinking mode: Light = fast, Deep = careful"><i class="knob" style="transform:translateX(${["light","auto","deep"].indexOf(MODE)*100}%)"></i>${["light","auto","deep"].map(m=>`<button class="${MODE==m?"on":""}" onclick="MODE='${m}';pills()">${m[0].toUpperCase()+m.slice(1)}</button>`).join("")}</span>`}
@@ -322,7 +363,7 @@ async function drain(){if(playing||!sq.length||!SPEAK)return;playing=true;const 
 async function send(source){const q=$("q").value.trim();if(!q&&!IMGS.length)return;$("q").value="";if(!SID)$("log").innerHTML="";
  const imgs=IMGS.slice();IMGS=[];showAtt();
  $("log").insertAdjacentHTML("beforeend",render({role:"user",content:q,images:imgs.length})+'<div class="msg bot" id="wait"><div class="think auto" id="th"><span class="bar"><i></i><i></i><i></i></span><span class="txt" id="wm">routing…</span></div><div class="body streaming" id="wb"></div></div>');
- const wb=$("wb");let plain=document.createTextNode(""),fresh=null,pending="",sched=false;wb.appendChild(plain);prevEng=null;
+ const wb=$("wb");let plain=document.createTextNode(""),fresh=null,pending="",sched=false;wb.appendChild(plain);
  const flush=()=>{sched=false;if(fresh){plain.appendData(fresh.textContent);fresh.remove()}fresh=document.createElement("span");if(!RM())fresh.className="fresh";fresh.textContent=pending;pending="";wb.appendChild(fresh);$("log").scrollTop=1e9};$("log").scrollTop=1e9;$("bar").classList.add("busy");stopSpeech();
  let final=null,acc="",prevEng=null;
  try{const r=await fetch("/api/chat/stream",{method:"POST",headers:H,body:JSON.stringify({message:q,session:SID,engine:ENGINE,skill:SKILL,mode:MODE,images:imgs,source:source=="voice"?"voice":"text"})});
@@ -397,7 +438,7 @@ $("kill").onclick=async()=>{const r=await api("/api/forex/live/kill",{});alert("
 setInterval(()=>{if($("forexv").classList.contains("show"))trader()},15000);
 // ---------- settings
 async function openSettings(){SETT=await api("/api/settings");$("s_think").value=SETT.thinking.default;$("s_prof").value=SETT.profile;$("s_full").checked=SETT.full_access;$("s_reduce").checked=RM();$("s_phrase").value="";const W=SETT.wake||{};$("s_wenable").checked=!!W.enabled;$("s_wname").value=W.name||"";$("s_wsens").value=W.sensitivity??70;$("s_wsv").textContent=$("s_wsens").value;$("s_weng").value=W.engine||"whisper";$("s_wchime").checked=W.chime!==false;$("s_wres").textContent=W.available?"":"Wake word needs the Voice add-on (aio-hub addons install voice).";$("s_wenable").disabled=!W.available;$("s_phr").textContent="Phrase: "+SETT.full_phrase;
- tierUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");$("dlg").showModal()}
+ tierUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");v22Settings();$("dlg").showModal()}
 $("s_save").onclick=async()=>{const lim={};$("s_lim").querySelectorAll("input").forEach(i=>{const o=SETT.forex.live[i.dataset.k];if(String(o)!=i.value)lim[i.dataset.k]=i.value});
  const mods={};$("s_eng").querySelectorAll("input").forEach(i=>{if(SETT.models[i.dataset.e]!=i.value)mods[i.dataset.e]=i.value});const b={light_model:$("s_light").value,deep_model:$("s_deep").value,wake:{enabled:$("s_wenable").checked,name:$("s_wname").value,sensitivity:+$("s_wsens").value,engine:$("s_weng").value,chime:$("s_wchime").checked},thinking:$("s_think").value,profile:$("s_prof").value,full_access:$("s_full").checked,phrase:$("s_phrase").value};if(Object.keys(lim).length)b.live_limits=lim;if(Object.keys(mods).length)b.models=mods;
  localStorage.setItem("aio_reduce",$("s_reduce").checked?"1":"0");applyReduce();const r=await api("/api/settings",b);$("s_msg").textContent=r.error?r.error:"Saved.";if(!r.error){MODE=b.thinking;loadStatus();wakeApply(r.wake||b.wake)}};
@@ -531,4 +572,55 @@ pills();newChat();loadSkills();
 const _t0=performance.now();
 loadStatus().then(()=>{const left=RM()?0:Math.max(0,1500-(performance.now()-_t0));setTimeout(()=>{const sp=$("splash");sp.classList.add("out");setTimeout(()=>sp.remove(),700);moveLine()},left)});moveLine();
 api('/api/settings').then(s=>{SETT=s;WK.cfg=s.wake||{};WK.chime=WK.cfg.chime!==false;if(WK.cfg.enabled&&WK.cfg.available){wakeStart();document.addEventListener('pointerdown',()=>{WK.ctx&&WK.ctx.state=='suspended'&&WK.ctx.resume()},{once:true})}});
+
+// ---------------------------------------------------------------- v2.2: notifications, schedule, downloads, phone, screen
+function toast(title,text,onclick,ms){const t=document.createElement("div");t.className="toast";t.innerHTML=`<b>${esc(title)}</b><div>${esc((text||"").slice(0,220))}</div>`;t.onclick=()=>{t.remove();onclick&&onclick()};$("toasts").appendChild(t);setTimeout(()=>{t.classList.add("out");setTimeout(()=>t.remove(),450)},ms||9000)}
+function gotoTab(v){const b=document.querySelector(`.tab[data-t="${v}"]`);b&&b.click()}
+let NSEEN=+(localStorage.getItem("aio_nseen")||0),NUNREAD=0,PLAYSRV=true;
+async function pollNotifs(first){const rows=await api("/api/notifications?since="+NSEEN);if(!Array.isArray(rows)||!rows.length)return;NSEEN=rows[rows.length-1].t;localStorage.setItem("aio_nseen",NSEEN);if(first&&!localStorage.getItem("aio_nfirst")){localStorage.setItem("aio_nfirst","1");return}
+ for(const r of rows){NUNREAD++;toast(r.title,r.text,()=>gotoTab("schedv"));if(r.audio&&!(ST?ST.play_on_server!==false:PLAYSRV)){fetch("/api/output/audio/"+encodeURIComponent(r.audio),{headers:H}).then(x=>x.ok&&x.blob()).then(b=>b&&new Audio(URL.createObjectURL(b)).play().catch(()=>{}))}}
+ $("bellbadge").textContent=NUNREAD;$("bellbadge").classList.toggle("on",NUNREAD>0);if(curView=="schedv")loadAlerts()}
+$("bellbtn").onclick=()=>{NUNREAD=0;$("bellbadge").classList.remove("on");gotoTab("schedv")};
+const EX=["remind me to stretch every hour","every morning at 7 research Lagos news and read it by voice","tomorrow at 6pm check EURUSD and tell me","every Monday at 9 summarise my documents","in 20 minutes remind me to call Ade"];
+$("schex").innerHTML=EX.map(x=>`<button class="pill" data-x="${esc(x)}">${esc(x)}</button>`).join("");$("schex").onclick=e=>{const x=e.target.dataset&&e.target.dataset.x;if(x){$("schq").value=x;$("schq").focus()}};
+async function loadSched(){NUNREAD=0;$("bellbadge").classList.remove("on");const d=await api("/api/schedules");const js=d.jobs||[];
+ $("schlist").innerHTML=js.map(j=>`<div class="job"><span>${j.kind=="reminder"?"🔔":"⚙"}</span><div class="jt"><div><b>${esc(j.name)}</b> ${j.deliver.includes("voice")?'<span class="badge">voice</span>':""} ${j.enabled?"":'<span class="badge pause">paused</span>'} ${j.last_status=="error"?'<span class="badge err">last run failed</span>':""}</div><div class="sub" style="margin:0">${esc(j.when)}${j.enabled&&j.next?" · next "+esc(j.next):""}${j.runs?" · ran "+j.runs+"×":""}</div></div>
+ <button data-a="run" data-id="${j.id}" title="Run now">▶ Run now</button><button data-a="${j.enabled?"pause":"resume"}" data-id="${j.id}">${j.enabled?"⏸":"⏵"}</button><button data-a="delete" data-id="${j.id}" title="Delete">🗑</button></div>`).join("")||'<div class="sub">Nothing scheduled yet. Try one of the examples above.</div>';loadAlerts()}
+$("schlist").onclick=async e=>{const b=e.target.closest("button");if(!b)return;await api("/api/schedules",{action:b.dataset.a,id:b.dataset.id});if(b.dataset.a=="run")toast("Running now","The result arrives as an alert.");setTimeout(loadSched,400)};
+async function addSched(){const t=$("schq").value.trim();if(!t)return;const r=await api("/api/schedules",{action:"add",text:t});if(r.error){$("schmsg").textContent=r.error;return}$("schmsg").textContent=`Scheduled "${r.job.name}": ${r.job.when}. Next: ${r.job.next}.${r.note?" "+r.note:""}`;$("schq").value="";loadSched()}
+$("schadd").onclick=addSched;$("schq").addEventListener("keydown",e=>{if(e.key=="Enter")addSched()});
+async function loadAlerts(){const rows=await api("/api/notifications?since=0");$("alerts").innerHTML=(Array.isArray(rows)?rows.slice().reverse().slice(0,20):[]).map(r=>`<div class="job"><div class="jt"><div><b>${esc(r.title)}</b></div><div class="sub" style="margin:0;white-space:normal">${esc(r.text.slice(0,300))}</div>${r.audio?`<audio controls data-a="${esc(r.audio)}"></audio>`:""}<div class="sub" style="margin:0">${new Date(r.t*1000).toLocaleString()}</div></div></div>`).join("")||'<div class="sub">No alerts yet.</div>';fillMedia($("alerts"))}
+// ---- downloads
+const MB=n=>n>=1e9?(n/1e9).toFixed(2)+" GB":(n/1e6).toFixed(0)+" MB";const ST_LAB={queued:"waiting",running:"downloading",paused:"paused",done:"done",error:"failed",cancelled:"cancelled"};
+let DLACT=false;
+function dlRow(j){const run=j.state=="running";const eta=j.eta?` · ${j.eta>90?Math.round(j.eta/60)+" min":j.eta+" s"} left`:"";const sp=j.speed>1?` · ${MB(j.speed)}/s`:"";
+ const acts=run||j.state=="queued"?`<button data-a="pause" data-id="${j.id}">⏸ Pause</button><button data-a="cancel" data-id="${j.id}">✕ Cancel</button>`:j.state=="paused"||j.state=="error"||j.state=="cancelled"?`<button data-a="resume" data-id="${j.id}">${j.state=="paused"?"⏵ Resume":"↻ Retry"}</button><button data-a="remove" data-id="${j.id}">🗑</button>`:`<button data-a="remove" data-id="${j.id}">🗑</button>`;
+ return `<div class="job" style="align-items:flex-start"><div class="jt" style="white-space:normal"><div><b>${esc(j.label)}</b> <span class="badge ${run?"run":j.state=="error"?"err":j.state=="paused"?"pause":""}">${ST_LAB[j.state]||j.state}</span></div>
+ <div class="pbar ${run?"run":""}"><b style="width:${j.pct}%"></b></div><div class="sub" style="margin:0">${j.total?MB(j.done)+" of "+MB(j.total)+" · ":""}${j.pct}%${sp}${eta}${j.note&&run?" · "+esc(j.note):""}${j.error?` · <span style="color:var(--bad)">${esc(j.error)}</span>`:""}</div></div><div class="row" style="margin:0">${acts}</div></div>`}
+async function loadDl(){const d=await api("/api/downloads");if(!d.jobs)return;DLACT=d.active;$("dlfree").textContent=`Free disk: ${d.free_gb} GB.`;$("dllist").innerHTML=d.jobs.slice().reverse().map(dlRow).join("")||'<div class="sub">Nothing downloading.</div>';
+ const act=d.jobs.filter(j=>j.state=="running"||j.state=="queued");const pill=$("dlpill");pill.classList.toggle("on",act.length>0);if(act.length){const j=act.find(x=>x.state=="running")||act[0];$("dlpb").style.width=j.pct+"%";$("dlpt").textContent="⬇ "+Math.round(j.pct)+"%"+(act.length>1?" +"+(act.length-1):"")}}
+$("dlpill").onclick=()=>gotoTab("dlv");
+$("dllist").onclick=async e=>{const b=e.target.closest("button");if(!b)return;await api("/api/downloads",{action:b.dataset.a,id:b.dataset.id});loadDl()};
+$("dlgo").onclick=async()=>{const t=$("dlmodel").value.trim();if(!t)return;const r=await api("/api/downloads",{action:"model",tag:t});if(r.error)toast("Download",r.error);$("dlmodel").value="";loadDl()};
+async function loadAddonButtons(){const a=await api("/api/addons");if(!a.addons)return;$("dladd").innerHTML=a.addons.filter(x=>!x.installed).map(x=>`<button data-n="${x.name}" title="${esc(x.description)}">+ ${x.name} (${x.gb} GB)</button>`).join("")||'<span class="sub">All add-ons installed.</span>'}
+$("dladd").onclick=async e=>{const n=e.target.dataset&&e.target.dataset.n;if(!n)return;await api("/api/downloads",{action:"addons",names:[n]});toast("Queued",n+" is downloading. Watch the progress here.");loadDl()};
+setInterval(()=>{if(curView=="dlv"||DLACT)loadDl()},1500);setInterval(()=>pollNotifs(false),8000);
+const _pullModel=pullModel;pullModel=async function(t){const r=await api("/api/downloads",{action:"model",tag:t});$("s_models").textContent=r.error||`${t} queued: progress is in the Downloads tab`;toast("Download queued",t+" - see the Downloads tab",()=>{$("dlg").close();gotoTab("dlv")});loadDl()};
+// ---- settings: screen, scheduler, translator, phone
+async function setsave(o){await api("/api/settings",o)}
+function v22Settings(){const S=SETT.screen||{};$("s_screen").checked=!!S.enabled;$("s_screenlocal").checked=S.local_only!==false;$("s_screenmsg").textContent="";$("s_screenimg").innerHTML="";const C=SETT.scheduler||{};$("s_snotify").checked=C.os_notify!==false;$("s_splay").checked=C.play_on_server!==false;PLAYSRV=C.play_on_server!==false;$("s_tverify").value=(SETT.translator||{}).verify||"limited";
+ api("/api/translator/languages").then(d=>{$("s_langs").innerHTML=(d.languages||[]).filter(l=>l.code!="en").map(l=>`<span class="lang badge q-${l.quality}" title="${esc(d.notes[l.quality]||"")}">${esc(l.name)}: ${l.quality}${l.voice?" · voice":""}</span>`).join("")});phoneUI()}
+$("s_screen").onchange=()=>setsave({screen:{enabled:$("s_screen").checked}});$("s_screenlocal").onchange=()=>{if(!$("s_screenlocal").checked&&!confirm("Screenshots will be sent to your API vision model (and leave this computer) whenever the model source uses the API. Continue?")){$("s_screenlocal").checked=true;return}setsave({screen:{local_only:$("s_screenlocal").checked}})};
+$("s_screentest").onclick=async()=>{const r=await api("/api/screen/test",{});if(r.error){$("s_screenmsg").textContent=r.error;return}$("s_screenmsg").textContent=`${r.w}×${r.h} via ${r.backend}`;$("s_screenimg").innerHTML=`<img data-f="${esc(r.file)}" src="" style="max-width:100%;border-radius:8px;margin-top:6px">`;fillMedia($("s_screenimg"))};
+$("s_screenpurge").onclick=async()=>{const r=await api("/api/screen/purge",{});$("s_screenmsg").textContent=`deleted ${r.removed} screenshot(s)`;$("s_screenimg").innerHTML=""};
+$("s_snotify").onchange=$("s_splay").onchange=()=>setsave({scheduler:{os_notify:$("s_snotify").checked,play_on_server:$("s_splay").checked}});$("s_tverify").onchange=()=>setsave({translator:{verify:$("s_tverify").value}});
+async function phoneUI(){const p=await api("/api/phone");$("s_phoneon").textContent=p.enabled?"Turn off":"Turn on";$("s_phonepair").disabled=!p.enabled;$("s_phonemsg").textContent=p.enabled?`ON · ${p.scheme}://${p.ip}:${p.port}/m${p.scheme=="http"&&!p.https_possible?" (plain HTTP: voice uses the phone's recorder app; install openssl for the in-page mic)":""}`:"OFF";
+ $("s_devices").innerHTML=(p.devices||[]).map(d=>`<div class="job"><span>📱</span><div class="jt"><div><b>${esc(d.name)}</b></div><div class="sub" style="margin:0">paired ${new Date(d.created*1000).toLocaleDateString()} · last seen ${new Date(d.last_seen*1000).toLocaleString()} · ${esc(d.ip)}</div></div><button data-id="${d.id}">Revoke</button></div>`).join("")}
+$("s_devices").onclick=async e=>{const b=e.target.closest("button");if(b){await api("/api/phone",{action:"revoke",id:b.dataset.id});phoneUI()}};
+$("s_phoneon").onclick=async()=>{const on=$("s_phoneon").textContent=="Turn off";if(!on&&!confirm("This opens a port on your Wi-Fi (LAN only, protected by a pairing code and device tokens). Anyone on the same network can see the pairing page but can't use it without a code you show them. Turn it on?"))return;const r=await api("/api/phone",{action:on?"disable":"enable",confirm:true});if(r.error)$("s_phonemsg").textContent=r.error;else phoneUI()};
+let PAIRT=null;
+async function pairNow(){const r=await api("/api/phone",{action:"pair"});if(r.error){$("s_phonemsg").textContent=r.error;return}$("pairqr").innerHTML=r.svg;$("pairurl").textContent=r.url.replace(/#pair=.*/,"")+"  ·  code: "+r.code;$("pairnote").textContent=r.scheme=="https"?"Your phone will warn that the certificate isn't trusted (it is generated on this PC). Choose Advanced → Continue. That gives the page a secure connection so the microphone button works.":"Plain HTTP on your Wi-Fi (no openssl found): chat and replies work; the mic button uses your phone's own recorder.";
+ let left=r.expires_s;const n0=(await api("/api/phone")).devices.length;clearInterval(PAIRT);$("pairdlg").showModal();PAIRT=setInterval(async()=>{left--;$("pairtime").textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");if(left%3==0){const p=await api("/api/phone");if(p.devices&&p.devices.length>n0){clearInterval(PAIRT);$("pairdlg").close();toast("Phone paired",p.devices[p.devices.length-1].name);phoneUI()}}if(left<=0){clearInterval(PAIRT);$("pairqr").innerHTML="expired"}},1000)}
+$("s_phonepair").onclick=pairNow;$("pairnew").onclick=pairNow;$("pairdlg").addEventListener("close",()=>clearInterval(PAIRT));
+loadDl();loadAddonButtons();pollNotifs(true);
 </script></body></html>

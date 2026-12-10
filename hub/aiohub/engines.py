@@ -5,7 +5,7 @@ add-on: coding | documents | vision | voice | image | forex   (each loads its mo
 
 Every engine runs in a thinking mode: light (small fast model / thinking off / short / streamed) or deep (thinking on, reasoning
 model, API model when hybrid + key). Any engine can reply `HANDOFF <engine>: <task>` to pass work on."""
-import base64, json, os, re, shutil, subprocess, sys, threading, time, urllib.request
+import base64, copy, json, os, re, shutil, subprocess, sys, threading, time, urllib.request
 from . import activity, config, guard, llm, memory, modes, router, skillgen, store, team, web
 from . import ENGINES
 
@@ -501,14 +501,27 @@ def run_voice(cfg, task, session, skill=None, req=None):
             t = voice.transcribe(cfg, f.read())
         return {"text": t["text"] or "(no speech detected)", "via": "local", "model": "faster-whisper", "transcript": t["text"]}
     m = SAY_RE.match(task)
-    text = (m.group(6) if m else task).strip().strip('"')
-    wav = voice.synthesize(cfg, text)
+    text = (req.get("say") or (m.group(6) if m else task)).strip().strip('"')
+    vname, lang_note = None, ""
+    if req.get("lang"):                                              # speaking a translation: pick a voice for that language
+        from . import downloads, translator as tr
+        vname = tr.voice_for(req["lang"], cfg)
+        if vname is False:
+            v = tr.LANGS.get(req["lang"], {}).get("voice")
+            if v:
+                downloads.piper_voice(v)
+                return {"text": f"I don't have a {tr.LANGS[req['lang']]['name']} voice yet, so I started downloading it (about 60 MB). Check Downloads in the launcher, then ask me to read it aloud again.",
+                        "via": "-", "model": "-", "notes": ["voice download queued: " + v]}
+            return {"text": f"There is no offline {tr.LANGS.get(req['lang'], {}).get('name', req['lang'])} voice, so I can only show this as text.", "via": "-", "model": "-"}
+        if req["lang"] == "pcm":
+            lang_note = " (English voice: it reads Pidgin without a Nigerian accent)"
+    wav = voice.synthesize(cfg, text, voice=vname)
     name = time.strftime("speech-%Y%m%d-%H%M%S.wav")
     d = os.path.join(config.root(), "data", "outputs", "audio")
     os.makedirs(d, exist_ok=True)
     with open(os.path.join(d, name), "wb") as f:
         f.write(wav)
-    return {"text": f"Spoken with Piper ({cfg['engines']['voice']['voice']}): \"{text[:200]}\"", "via": "local", "model": "piper",
+    return {"text": f"Spoken with Piper ({vname or cfg['engines']['voice']['voice']}){lang_note}: \"{text[:200]}\"", "via": "local", "model": "piper",
             "audio_out": name}
 
 
@@ -795,6 +808,7 @@ def run_team(cfg, task, session, skill=None, req=None):
     on_notice, saved_tok = getattr(llm.RUN, "on_notice", None), getattr(llm.RUN, "on_token", None)
     req_mode, source = req.get("req_mode", "auto"), req.get("source", "text")
     chain, ctx, sources, images, work_steps, prev = [], [], [], [], [], None
+    last_tr = None
     voice_step = next((s for s in steps if s["engine"] == "voice"), None)
     todo = [s for s in steps if s["engine"] != "voice"]
     llm.RUN.on_token = None                                            # only the reviewer's answer streams to the chat
@@ -842,6 +856,8 @@ def run_team(cfg, task, session, skill=None, req=None):
                 for th in ths:
                     th.join()
             for eng, stask, (r, ok, secs) in outs:
+                if eng == "translator" and ok and r.get("translation"):
+                    last_tr = r
                 activity.emit("tool_result", name="team_" + eng, output=activity.trim(r.get("text", ""), 500))
                 ctx.append(f"[{eng}] {r.get('text', '')[:1500]}")
                 sources += r.get("sources", []) or []
@@ -852,6 +868,28 @@ def run_team(cfg, task, session, skill=None, req=None):
                 prev = eng
         # ---- reviewer: one pass that writes the final answer from the step results
         llm.RUN.context = ""
+        if last_tr is not None and todo and todo[-1]["engine"] == "translator":       # a translation must come through word for word
+            before = [c_ for c_ in ctx[:-1]]
+            out = {"text": last_tr["text"], "via": last_tr.get("via"), "model": last_tr.get("model"), "chain": chain, "sources": sources,
+                   "images_out": images, "steps": work_steps, "translation": last_tr["translation"], "lang": last_tr["lang"]}
+            if before and last_tr.get("source_text"):
+                out["text"] += "\n\n(Original, English)\n" + last_tr["source_text"][:1500]
+            llm.RUN.on_token = saved_tok
+            if saved_tok:
+                saved_tok(out["text"])
+            if voice_step:
+                activity.emit("handoff", **{"from": "translator", "to": "voice", "task": "speak the translation"})
+                t0 = time.time()
+                try:
+                    v = RUNNERS["voice"](cfg, last_tr["translation"], session, None, {"say": last_tr["translation"], "lang": last_tr["lang"]})
+                    out["audio_out"] = v.get("audio_out")
+                    if not v.get("audio_out"):
+                        out["text"] += "\n\n" + v.get("text", "")
+                    chain.append({"engine": "voice", "task": "speak the translation", "seconds": round(time.time() - t0, 1), "via": v.get("via"), "model": v.get("model"), "ok": bool(v.get("audio_out"))})
+                except Exception as e:
+                    out["notes"] = [f"voice step failed: {e}"]
+            out["inner_handoffs"] = [{"from": a["engine"], "to": b["engine"], "task": b["task"][:200]} for a, b in zip(chain, chain[1:])]
+            return out
         llm.RUN.on_token = saved_tok
         activity.emit("step", engine="team", step=len(chain) + 1, tool="reviewer")
         if on_notice and voice_step:
@@ -885,11 +923,97 @@ def run_team(cfg, task, session, skill=None, req=None):
         llm.RUN.on_token, llm.RUN.context = saved_tok, ""
 
 
+# ------------------------------------------------------------------ scheduler (reminders and automations in plain English)
+def run_scheduler(cfg, task, session, skill=None, req=None):
+    from . import scheduler
+    return {"text": scheduler.handle_chat(cfg, task, (req or {}).get("source", "text")), "via": "local", "model": "built-in schedule parser"}
+
+
+# ------------------------------------------------------------------ translator
+CTX_SPLIT = re.compile(r"(?m)^\[(?:research|browser|documents|vision|screen|coding|tools|forex|reasoning|brain|translator)\] ")
+
+
+def run_translator(cfg, task, session, skill=None, req=None):
+    from . import translator as tr
+    ctx = (getattr(llm.RUN, "context", "") or "").strip()
+    last = CTX_SPLIT.split(ctx)[-1].strip() if ctx else ""
+    last = re.sub(r"\s*\[\d+\]", "", last)
+    p = tr.parse(task, last)
+    if p.get("error"):
+        return {"text": p["error"], "via": "-", "model": "-"}
+    tgt, src, text = p["target"], p["source"], p["text"][:6000]
+    ecfg = cfg["engines"]["translator"]
+    activity.emit("tool_call", name="translate", args={"to": tr.LANGS[tgt]["name"], "chars": len(text), "from": p["text_from"]})
+    out, r = tr.translate(cfg, text, tgt, src, complete=lambda m, **k: llm.complete(cfg, "translator", m, stream=True, **k))
+    if not out:
+        why = "The model got stuck repeating itself on this text, which small models do in Hausa, Yoruba and Igbo. " if r.get("stuck") else "The model returned no translation. "
+        return {"text": why + "Try a shorter sentence, or pick a bigger model for the Translator in Settings (a 14B/32B model is noticeably better).", "via": r.get("via", "-"), "model": r.get("model", "-")}
+    q, note = tr.quality_of(tgt, cfg, r.get("model", ""))
+    d = tr.LANGS[tgt]
+    lines = [out, "", f"— {d['name']} · reliability: {q}. {note}" + (" " + tr.SPECIFIC_NOTE[tgt] if tgt in tr.SPECIFIC_NOTE and q != "high" else "")]
+    verify = ecfg.get("verify", "limited")
+    back = ""
+    if tgt != "en" and (verify == "always" or (verify == "limited" and q in ("limited", "poor")) or re.search(r"\b(check|verify|double[- ]check|back[- ]translat\w*)\b", task, re.I)):
+        activity.emit("tool_call", name="back_translate", args={"from": d["name"]})
+        try:
+            back = tr.back_translate(cfg, out, tgt, complete=lambda m, **k: llm.complete(cfg, "translator", m, stream=False, **k))
+        except llm.LLMError:
+            back = ""
+        if back:
+            lines.insert(2, f"↩ Back to English (so you can check the meaning): {back}")
+            if tr.overlap(text, back) < 0.35:
+                lines.insert(3, "⚠ The back-translation does not match what you wrote, so this translation is probably WRONG. Do not use it as it is.")
+        else:
+            lines.insert(2, "⚠ I couldn't back-check this translation.")
+    res = {"text": "\n".join(lines), "via": r.get("via", "local"), "model": r.get("model", ecfg.get("local_model", "")), "translation": out,
+           "lang": tgt, "quality": q, "source_text": text, "steps": [{"tool": "translate", "args": {"to": d["name"]}, "result": f"{len(out)} chars, {q} reliability"}]}
+    if back:
+        res["steps"].append({"tool": "back_translate", "args": {}, "result": f"overlap with the original {tr.overlap(text, back)}"})
+        res["back_overlap"] = tr.overlap(text, back)
+    return res
+
+
+# ------------------------------------------------------------------ screen helper (screenshot + vision)
+SCREEN_SYSTEM = ("You are the screen helper. The image is a screenshot of the user's own screen, taken just now because they asked about it. "
+                 "Answer their question about what is on it: describe the windows and content, read the relevant text exactly, explain errors and what to do next. "
+                 "If passwords, keys, card numbers or other secrets are visible, do not repeat them: say that sensitive information is visible. "
+                 "Be concrete and brief. If the text is too small or blurry to read reliably, say so instead of guessing.")
+
+
+def run_screen(cfg, task, session, skill=None, req=None):
+    from . import screen
+    if (req or {}).get("source") in ("phone", "schedule"):
+        return {"text": "The screen helper only works from the PC itself, not from scheduled jobs or the phone.", "via": "guard", "model": "-"}
+    if not config.addon_enabled(cfg, "vision"):
+        return {"text": "The screen helper needs the Vision add-on (a local vision model). Install it with: aio-hub addons install vision", "via": "-", "model": "-"}
+    try:
+        cap = screen.capture(cfg)
+    except screen.ScreenError as e:
+        return {"text": str(e), "via": "error", "model": "-"}
+    activity.emit("tool_call", name="screenshot", args={"backend": cap["backend"], "size": f"{cap['w']}x{cap['h']}"})
+    activity.emit("file", op="screenshot", path=cap["file"])
+    vcfg = cfg
+    if cfg.get("screen", {}).get("local_only", True):
+        vcfg = copy.deepcopy(cfg)
+        vcfg["engines"]["vision"]["mode"] = "local"                    # the screenshot never goes to an API model unless the user allows it
+    q = re.sub(r"(?i)\b(please|can you|could you)\b", "", task).strip() or "What is on my screen? Describe it and point out anything that needs attention."
+    msgs = [{"role": "system", "content": _base_system("vision", SCREEN_SYSTEM)},
+            {"role": "user", "content": q, "images": [screen.data_url(cap["path"])]}]
+    r = _complete(vcfg, "vision", msgs, max_tokens=700)
+    model = str(r.get("model", ""))
+    if "moondream" in model:
+        r["text"] = r.get("text", "").rstrip() + "\n\n(Note: the light vision model moondream is weak at reading small text. For error messages and forms, install the full Qwen2.5-VL model: aio-hub addons install vision --vision full.)"
+    r["images_out"] = [cap["file"]]
+    r["steps"] = [{"tool": "screenshot", "args": {"backend": cap["backend"]}, "result": f"{cap['w']}x{cap['h']} saved locally ({cfg.get('screen', {}).get('keep', 5)} kept)"}]
+    return r
+
+
 RUNNERS = {"brain": run_brain, "research": run_research, "tools": run_tools, "reasoning": run_reasoning, "coding": run_coding,
            "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "forex": run_forex, "browser": run_browser,
-           "team": run_team}
+           "team": run_team, "translator": run_translator, "scheduler": run_scheduler, "screen": run_screen}
 ADDON_HELP = {"coding": "Qwen2.5-Coder 7B (4.7 GB)", "documents": "nomic-embed-text (0.3 GB)", "vision": "moondream or Qwen2.5-VL",
-              "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.3 GB download)"}
+              "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.7 GB download)", "translator": "no download", "scheduler": "no download",
+              "screen": "turn on in Settings (needs the Vision add-on)"}
 
 
 # ------------------------------------------------------------------ orchestrator
@@ -941,11 +1065,11 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                         why += " (learned)"
                 else:
                     engine, why = router.route(cfg, task, has_image=bool(images))
-                    plan_steps = team.should_plan(cfg, task, allowed_now, bool(images)) if not skill else []
+                    plan_steps = team.should_plan(cfg, task, allowed_now, bool(images)) if not skill and engine not in ("scheduler",) else []
                     if plan_steps:
                         req["steps"] = plan_steps
                         engine, why = "team", "planner: " + " → ".join(s_["engine"] for s_ in plan_steps)
-                    elif cfg.get("team", {}).get("auto", True) and team.VOICE_OUT.search(task) and "voice" in allowed_now and engine not in ("voice", "image", "guard", "team") and len(task) > 12:
+                    elif cfg.get("team", {}).get("auto", True) and team.VOICE_OUT.search(task) and "voice" in allowed_now and engine not in ("voice", "image", "guard", "team", "scheduler") and len(task) > 12:
                         req["steps"] = [{"engine": engine, "task": task}, {"engine": "voice", "task": ""}]
                         engine, why = "team", f"{engine} → voice (answer by voice)"
             else:
@@ -955,7 +1079,12 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
             if engine not in ENGINES:
                 raise ValueError(f"unknown engine {engine}")
             result["route"] = why
-            if not config.addon_enabled(cfg, engine):
+            if not config.addon_enabled(cfg, engine) and (source in ("schedule", "phone") or engine == "screen"):
+                msg = {"schedule": "scheduled jobs only use read-only agents", "phone": "the phone companion only uses read-only agents"}.get(source)
+                result.update(engine=engine, via="guard", model="-", mode="-",
+                              text=(f"The {engine} agent isn't allowed here: {msg}." if msg else
+                                    "The screen helper is OFF. Turn it on in Settings → Screen helper (it only looks when you ask, keeps the last few screenshots on this PC and uses the local vision model)."))
+            elif not config.addon_enabled(cfg, engine):
                 result.update(engine=engine, via="-", model="-", mode="-",
                               text=f"The {engine} add-on isn't installed on this copy. Add it with:  aio-hub addons install {engine}  "
                                    f"(needs {ADDON_HELP.get(engine, '')}), or re-run the installer with -Addons.")

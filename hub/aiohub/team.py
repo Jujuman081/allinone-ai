@@ -6,7 +6,7 @@ Stages: gather (research, browser, documents, vision) -> process (coding, tools,
 import json, re
 from . import llm, router
 
-STAGE = {"research": 0, "browser": 0, "documents": 0, "vision": 0, "coding": 1, "tools": 1, "forex": 1, "reasoning": 1, "brain": 1, "image": 2, "voice": 3}
+STAGE = {"research": 0, "browser": 0, "documents": 0, "vision": 0, "screen": 0, "translator": 1, "coding": 1, "tools": 1, "forex": 1, "reasoning": 1, "brain": 1, "image": 2, "voice": 3}
 SEQ_CUE = re.compile(r"\b(then|and then|after that|afterwards|next|finally|once (you|that)'?s? done)\b|"
                      r"(,|;|\band\b)\s*(then\s+)?(also\s+)?(analy[sz]e|tell|show|give|read|speak|say|send|summari[sz]e|write|draft|save|translate|"
                      r"explain|compare|plot|chart|email|check|make|create|find|search|look|open|run|fix|report|brief)\b", re.I)
@@ -32,7 +32,7 @@ def plan(cfg, task, allowed, has_image=False):
     for i, c in enumerate(clauses):
         sc = router.score(c)
         for e, v in sc.items():
-            if v > 0 and e in allowed and e != "voice":
+            if v > 0 and e in allowed and e not in ("voice", "scheduler"):
                 hits.setdefault(e, []).append(i)
     # drop weak generic matches when a clause is clearly about one thing: keep engines with a rule score >= 1
     engines = sorted(hits, key=lambda e: (STAGE.get(e, 1), hits[e][0]))
@@ -42,6 +42,8 @@ def plan(cfg, task, allowed, has_image=False):
         engines.remove("tools")
     if "vision" in engines and len(engines) > 1 and not re.search(r"\b(image|picture|photo|screenshot|screen|diagram|receipt)\b", t, re.I):
         engines.remove("vision")
+    if "translator" in engines and len(engines) > 1 and (re.search(r"[\"“”]", t) or re.search(r"\btranslate\b[^:]{0,60}:", t, re.I)):
+        engines = ["translator"]                        # the quoted/colon text is the thing to translate, not a job to run
     n = len(engines) + (1 if voice_out and "voice" in allowed else 0)
     cue = bool(SEQ_CUE.search(t)) or voice_out
     if n < 2 or not cue:
@@ -51,7 +53,10 @@ def plan(cfg, task, allowed, has_image=False):
         mine = [i for i in hits[e] if i not in owned] or hits[e]
         if STAGE.get(e, 1) == 0:
             owned.update(mine)
-        steps.append({"engine": e, "task": " ".join(dict.fromkeys(clauses[i] for i in mine))})
+        task_e = " ".join(dict.fromkeys(clauses[i] for i in mine))
+        if e == "translator" and (re.search(r"[\"“”]", t) or ":" in t):
+            task_e = t                                 # the text to translate may sit in another clause
+        steps.append({"engine": e, "task": task_e})
     if voice_out and "voice" in allowed:
         steps.append({"engine": "voice", "task": ""})   # speaks the reviewer's final summary
     return steps

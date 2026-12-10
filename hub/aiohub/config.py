@@ -37,6 +37,13 @@ DEFAULTS = {
     "memory": {"enabled": True, "auto_extract": True, "embeddings": "auto", "max_context": 4, "max_items": 500},
     "skills": {"learn": True, "reuse": True},
     "team": {"auto": True, "max_parallel": "auto"},
+    # automations run unattended, so only read-only agents are allowed (no shell/tools, browser, screen or image maker)
+    "scheduler": {"enabled": True, "os_notify": True, "play_on_server": True, "grace_s": 300, "max_jobs": 50,
+                  "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "team", "voice", "coding"]},
+    # phone companion: OFF by default, LAN only, QR + token pairing; the phone gets read-only agents and never Full PC access
+    "phone": {"enabled": False, "port": 8091, "bind": "0.0.0.0", "https": "auto",
+              "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "scheduler", "voice", "team", "coding", "vision"]},
+    "screen": {"local_only": True, "max_width": 1280, "keep": 5},
     "hybrid": {"escalate_chars": 6000, "escalate_engines": ["reasoning"], "local_timeout": 600},
     "engines": {
         "brain":     {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "openclaw": "auto"},
@@ -46,6 +53,9 @@ DEFAULTS = {
 
         "reasoning": {"local_model": "deepseek-r1:8b",  "api_model": "", "think": True},
         "team":      {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        "translator": {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "verify": "limited"},   # verify: always | limited | never (back-translation check)
+        "scheduler": {"enabled": True},
+        "screen":    {"enabled": False, "local_model": "qwen2.5vl:7b", "api_model": "", "think": False},       # OFF by default (privacy); uses the vision model
         # ---- optional add-on agents (each is loaded only when a task needs it; "enabled" is set by the installer) ----
         "browser":   {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "headless": False, "max_steps": 10,
                       "timeout_ms": 20000, "action_timeout_s": 90, "confirm_risky": True},

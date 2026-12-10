@@ -6,7 +6,11 @@
 A store is the folder Ollama uses for OLLAMA_MODELS (contains blobs/ and manifests/)."""
 import json, os, shutil, sys, urllib.request
 
-REG = "https://registry.ollama.ai/v2/library"
+REG = os.environ.get("AIO_OLLAMA_REGISTRY", "https://registry.ollama.ai/v2/library")   # override for mirrors / tests
+
+
+class Cancelled(Exception):
+    """Raised by a cancel() callback to stop a pull; the .part file is kept so the pull can resume."""
 
 
 def _split(ref):
@@ -55,7 +59,7 @@ def import_model(src, dst, ref):
     return True
 
 
-def _download(url, path, size=None):
+def _download(url, path, size=None, progress=None, cancel=None):
     part = path + ".part"
     have = os.path.getsize(part) if os.path.exists(part) else 0
     for attempt in range(30):
@@ -71,9 +75,15 @@ def _download(url, path, size=None):
                         break
                     f.write(chunk)
                     have += len(chunk)
+                    if progress:
+                        progress(have)
+                    if cancel and cancel():
+                        raise Cancelled()
                     if size and size > (64 << 20) and have % (256 << 20) < (1 << 20):
                         print(f"    {have >> 20} / {size >> 20} MiB", flush=True)
             break
+        except Cancelled:
+            raise
         except Exception as e:
             print(f"    retry {attempt + 1}: {type(e).__name__}", flush=True)
             have = os.path.getsize(part) if os.path.exists(part) else 0
@@ -82,7 +92,8 @@ def _download(url, path, size=None):
     os.replace(part, path)
 
 
-def pull(store, ref):
+def pull(store, ref, progress=None, cancel=None):
+    """progress(done_bytes, total_bytes) is called while downloading; cancel() -> True stops (raises Cancelled, resumable)."""
     name, tag = _split(ref)
     req = urllib.request.Request(f"{REG}/{name}/manifests/{tag}",
                                  headers={"Accept": "application/vnd.docker.distribution.manifest.v2+json"})
@@ -92,12 +103,19 @@ def pull(store, ref):
     os.makedirs(os.path.join(store, "blobs"), exist_ok=True)
     sizes = {man["config"]["digest"]: man["config"].get("size")}
     sizes.update({l["digest"]: l.get("size") for l in man["layers"]})
+    total = sum(v or 0 for v in sizes.values())
+    base = 0
     for d in _digests(man):
         t = os.path.join(store, "blobs", d.replace(":", "-"))
         if os.path.exists(t) and (not sizes.get(d) or os.path.getsize(t) == sizes[d]):
+            base += sizes.get(d) or 0
             continue
         print(f"  fetch {d[:19]}… ({(sizes.get(d) or 0) >> 20} MiB)", flush=True)
-        _download(f"{REG}/{name}/blobs/{d}", t, sizes.get(d))
+        _download(f"{REG}/{name}/blobs/{d}", t, sizes.get(d),
+                  (lambda have, b=base: progress(b + have, total)) if progress else None, cancel)
+        base += sizes.get(d) or 0
+    if progress:
+        progress(total, total)
     os.makedirs(os.path.dirname(_manifest_path(store, ref)), exist_ok=True)
     with open(_manifest_path(store, ref), "wb") as f:
         f.write(raw)

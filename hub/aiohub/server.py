@@ -3,7 +3,7 @@ per-install token (injected into the page), and the Host header must be local (b
 import base64, json, os, re, secrets, threading, time, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
-from . import __version__, ENGINES, activity, config, detect, engines, llm, memory, modes, router, skillgen, store
+from . import __version__, ENGINES, activity, config, detect, downloads, engines, llm, memory, modes, router, scheduler, skillgen, store
 
 WEB = os.path.join(config.HUB_DIR, "web")
 _LOCK = threading.Lock()   # one model job at a time keeps an 8B box responsive
@@ -46,28 +46,28 @@ def status_payload():
     return {"version": __version__, "root": config.root(), "profile": cfg["profile"], "engines": eng, "checks": detect.checks(cfg),
             "portable": os.environ.get("AIO_PORTABLE") == "1", "thinking": cfg["thinking"]["default"],
             "light_model": cfg["thinking"]["light_model"], "full_access": bool(cfg["engines"]["tools"].get("full_access")),
-            "speak": True, "wake": {**cfg["wake"], "available": _wake_ok(cfg)}}
+            "speak": True, "play_on_server": bool(cfg["scheduler"].get("play_on_server", True)), "wake": {**cfg["wake"], "available": _wake_ok(cfg)}}
 
 
 TAG_RE = re.compile(r"^[A-Za-z0-9_.:\-/]{2,80}$")
 PULLS = {}
 
 
-def start_pull(tag):
-    """Download a model in the background (same store the installer uses). Poll /api/settings -> pulls."""
-    if PULLS.get(tag, {}).get("state") == "running":
-        return PULLS[tag]
-    PULLS[tag] = {"state": "running", "t0": time.time()}
+def _est_gb(tag):
+    for t, (tg, gb, _min) in detect.TIERS.items():
+        if tg == tag:
+            return gb
+    return {"qwen3:4b-instruct": 2.6, "qwen2.5-coder:7b": 4.7, "moondream:1.8b": 1.7, "qwen2.5vl:7b": 6.0, "nomic-embed-text:latest": 0.3}.get(tag, 0.0)
 
-    def work():
-        try:
-            from . import addons
-            addons.pull_ollama([tag])
-            PULLS[tag] = {"state": "done", "t0": PULLS[tag]["t0"], "seconds": round(time.time() - PULLS[tag]["t0"])}
-        except Exception as e:
-            PULLS[tag] = {"state": "error", "error": config.redact(str(e))[:200]}
-    threading.Thread(target=work, daemon=True).start()
-    return PULLS[tag]
+
+def start_pull(tag):
+    """Queue a model download in the download manager (progress: /api/downloads)."""
+    return downloads.pull_model(tag, _est_gb(tag))
+
+
+def pulls_view():
+    return {j["name"]: {"state": {"queued": "running", "paused": "paused"}.get(j["state"], j["state"]), "pct": j["pct"], "error": j["error"]}
+            for j in downloads.snapshot()["jobs"] if j["kind"] == "model"}
 
 
 class H(BaseHTTPRequestHandler):
@@ -183,6 +183,28 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, desktop.grab(), "image/jpeg")
             except desktop.DesktopError as e:
                 return self._send(501, {"error": str(e)})
+        if path == "/api/downloads":
+            return self._send(200, downloads.snapshot())
+        if path == "/api/addons":
+            from . import addons
+            cfg = config.load_config()
+            sz, on = addons.sizes(), addons.enabled_summary(cfg)
+            return self._send(200, {"addons": [{"name": n, "description": d, "gb": round(sz[n], 1), "installed": bool(on.get(n))} for n, (d, _g) in addons.CATALOG.items()]})
+        if path == "/api/notifications":
+            return self._send(200, scheduler.inbox(float(q.get("since", ["0"])[0] or 0)))
+        if path == "/api/schedules":
+            return self._send(200, {"jobs": [scheduler.job_view(j) for j in scheduler.load_jobs()], "now": time.time()})
+        if path == "/api/phone":
+            from . import phone
+            return self._send(200, phone.status(config.load_config()))
+        if path == "/api/translator/languages":
+            from . import translator
+            return self._send(200, {"languages": translator.table(), "notes": translator.QUALITY_NOTE})
+        if path == "/api/screen/status":
+            from . import screen
+            cfg = config.load_config()
+            return self._send(200, {"enabled": bool(cfg["engines"]["screen"].get("enabled")), "backends": screen.backends(), **cfg["screen"],
+                                    "vision": config.addon_enabled(cfg, "vision"), "vision_model": cfg["engines"]["vision"]["local_model"]})
         if path == "/api/settings":
             cfg = config.load_config()
             return self._send(200, {"thinking": cfg["thinking"], "profile": cfg["profile"], "full_access": bool(cfg["engines"]["tools"].get("full_access")),
@@ -193,7 +215,11 @@ class H(BaseHTTPRequestHandler):
                                     "models": {e: cfg["engines"][e]["local_model"] for e in ENGINES if "local_model" in cfg["engines"].get(e, {})},
                                     "light_model": cfg["thinking"]["light_model"], "deep_model": cfg["thinking"].get("deep_model", ""),
                                     "memory": memory.settings(cfg), "skills": cfg["skills"], "team": cfg["team"],
-                                    "pulls": dict(PULLS)})
+                                    "pulls": pulls_view(),
+                                    "screen": {**cfg["screen"], "enabled": bool(cfg["engines"]["screen"].get("enabled"))},
+                                    "scheduler": {k: cfg["scheduler"][k] for k in ("enabled", "os_notify", "play_on_server")},
+                                    "translator": {"verify": cfg["engines"]["translator"].get("verify", "limited")},
+                                    "phone": {"enabled": bool(cfg["phone"]["enabled"])}})
         if path == "/api/forex/chart":
             pair, iv = forex.norm_pair(q.get("pair", ["EURUSD"])[0]), q.get("interval", ["1d"])[0]
             cs, src = forex.candles(pair, iv, int(q.get("bars", ["160"])[0]))
@@ -348,6 +374,94 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "name": name})
         if path == "/api/skills/delete":
             return self._send(200, {"ok": skillgen.delete(b.get("name", ""))})
+        if path == "/api/downloads":
+            act = b.get("action")
+            if act == "model":
+                if not TAG_RE.match(b.get("tag", "")):
+                    return self._send(400, {"error": "bad model tag"})
+                return self._send(200, start_pull(b["tag"]))
+            if act == "addons":
+                from . import addons
+                names = [n for n in b.get("names", []) if n in addons.CATALOG]
+                if not names:
+                    return self._send(400, {"error": "no valid add-on names"})
+                tot = sum(addons.sizes(b.get("vision", "auto"))[n] for n in names)
+                return self._send(200, downloads.install_addons(names, tot))
+            if act == "voice":
+                from . import translator
+                v = translator.LANGS.get(b.get("lang", ""), {}).get("voice")
+                if not v:
+                    return self._send(400, {"error": "no offline voice for that language"})
+                return self._send(200, downloads.piper_voice(v))
+            fn = {"pause": downloads.pause, "resume": downloads.resume, "cancel": downloads.cancel}.get(act)
+            if act == "remove":
+                return self._send(200, {"ok": downloads.remove(b.get("id", ""))})
+            if not fn:
+                return self._send(400, {"error": "unknown action"})
+            j = fn(b.get("id", ""))
+            return self._send(200, {k: v for k, v in (j or {}).items() if k != "args"})
+        if path == "/api/schedules":
+            act = b.get("action", "add")
+            if act == "add":
+                try:
+                    j, note = scheduler.add(cfg, b.get("text", ""))
+                except scheduler.ScheduleError as e:
+                    return self._send(400, {"error": str(e)})
+                return self._send(200, {"job": scheduler.job_view(j), "note": note})
+            if act == "delete":
+                return self._send(200, {"ok": bool(scheduler.remove(b.get("id", "")))})
+            if act in ("pause", "resume"):
+                j = scheduler.set_enabled(b.get("id", ""), act == "resume")
+                return self._send(200, {"ok": bool(j), "job": scheduler.job_view(j) if j else None})
+            if act == "run":
+                j = next((x for x in scheduler.load_jobs() if x["id"] == b.get("id")), None)
+                if not j:
+                    return self._send(404, {"error": "no such job"})
+                threading.Thread(target=lambda: scheduler.run_job(cfg, j, _LOCK), daemon=True).start()
+                return self._send(200, {"ok": True, "started": True})
+            return self._send(400, {"error": "unknown action"})
+        if path == "/api/phone":
+            from . import phone
+            act = b.get("action")
+            if act == "enable":
+                if not b.get("confirm"):
+                    return self._send(400, {"error": "confirm: true is required (the phone companion opens a port on your Wi-Fi)"})
+                cfg["phone"]["enabled"] = True
+                config.save_config(cfg)
+                try:
+                    return self._send(200, phone.start(cfg, _LOCK))
+                except OSError as e:
+                    cfg["phone"]["enabled"] = False
+                    config.save_config(cfg)
+                    return self._send(500, {"error": f"couldn't open port {cfg['phone']['port']}: {e}"})
+            if act == "disable":
+                cfg["phone"]["enabled"] = False
+                config.save_config(cfg)
+                phone.stop()
+                return self._send(200, phone.status(cfg))
+            if act == "pair":
+                try:
+                    return self._send(200, phone.pairing_info(cfg))
+                except RuntimeError as e:
+                    return self._send(400, {"error": str(e)})
+            if act == "revoke":
+                return self._send(200, {"ok": phone.revoke(b.get("id", ""))})
+            if act == "revoke_all":
+                phone.revoke_all()
+                return self._send(200, {"ok": True})
+            return self._send(400, {"error": "unknown action"})
+        if path == "/api/screen/test":
+            from . import screen
+            if not cfg["engines"]["screen"].get("enabled"):
+                return self._send(400, {"error": "turn the screen helper on first"})
+            try:
+                c = screen.capture(cfg)
+            except screen.ScreenError as e:
+                return self._send(500, {"error": str(e)})
+            return self._send(200, {"file": c["file"], "w": c["w"], "h": c["h"], "backend": c["backend"]})
+        if path == "/api/screen/purge":
+            from . import screen
+            return self._send(200, {"removed": screen.purge()})
         if path == "/api/models/pull":
             tag = b.get("tag", "")
             if not TAG_RE.match(tag):
@@ -433,6 +547,18 @@ class H(BaseHTTPRequestHandler):
             for k in ("learn", "reuse"):
                 if k in b["skills"]:
                     cfg["skills"][k] = bool(b["skills"][k])
+        if "screen" in b:
+            sc = b["screen"]
+            if "enabled" in sc:
+                cfg["engines"]["screen"]["enabled"] = bool(sc["enabled"])
+            if "local_only" in sc:
+                cfg["screen"]["local_only"] = bool(sc["local_only"])
+        if "scheduler" in b:
+            for k in ("enabled", "os_notify", "play_on_server"):
+                if k in b["scheduler"]:
+                    cfg["scheduler"][k] = bool(b["scheduler"][k])
+        if "translator" in b and b["translator"].get("verify") in ("always", "limited", "never"):
+            cfg["engines"]["translator"]["verify"] = b["translator"]["verify"]
         if "team" in b and "auto" in b["team"]:
             cfg["team"]["auto"] = bool(b["team"]["auto"])
         if "wake" in b:
@@ -535,6 +661,16 @@ def serve(port=None, open_browser=False):
     srv.token = hub_token()
     url = f"http://127.0.0.1:{port}/"
     print(f"AIO Hub {__version__} on {url}  (root: {config.root()})", flush=True)
+    downloads.load()
+    scheduler.start(_LOCK)
+    try:
+        cfg0 = config.load_config()
+        if cfg0.get("phone", {}).get("enabled"):
+            from . import phone
+            st = phone.start(cfg0, _LOCK)
+            print(f"Phone companion ON: {st['scheme']}://{st['ip']}:{st['port']}/m (LAN only; pair from Settings)", flush=True)
+    except OSError as e:
+        print(f"Phone companion could not start: {e}", flush=True)
     if open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:

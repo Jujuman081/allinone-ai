@@ -320,7 +320,7 @@ def complete(cfg, engine, messages, max_tokens=None, escalate=False, mode=None, 
         think = bool(ecfg.get("think", False)) or engine in th.get("deep_think_engines", [])
         max_t = max_tokens
         dm = th.get("deep_model", "")
-        if dm and engine in th.get("deep_model_engines", ["brain", "research", "documents", "forex", "browser", "team", "tools"]):
+        if dm and engine in th.get("deep_model_engines", ["brain", "research", "documents", "forex", "browser", "team", "tools", "translator"]):
             lm = local_models(cfg)
             if lm is None or has_model(lm, dm):
                 model = dm                                   # e.g. a 32B deep model next to an 8B/4B light model

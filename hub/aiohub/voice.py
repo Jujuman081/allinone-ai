@@ -30,8 +30,8 @@ def stt_available(cfg):
         return False
 
 
-def piper_paths(cfg):
-    v = cfg["engines"]["voice"].get("voice", "en_GB-alan-medium")
+def piper_paths(cfg, voice=None):
+    v = voice or cfg["engines"]["voice"].get("voice", "en_GB-alan-medium")
     exe = os.path.join(config.root(), "runtime", "piper", "piper" + EXE)
     model = os.path.join(config.root(), "models", "piper", v + ".onnx")
     return exe, model
@@ -63,6 +63,35 @@ def _read_wav(data):
     return a
 
 
+def decode_audio(data):
+    """Any audio the phone or browser can record (wav, webm/opus, ogg, m4a/aac, mp3, 3gp) -> mono float32 at 16 kHz.
+    WAV is read directly; everything else is decoded with PyAV (installed with faster-whisper) or, failing that, the ffmpeg program."""
+    import numpy as np
+    if data[:4] == b"RIFF":
+        return _read_wav(data)
+    _pylibs()
+    try:
+        import av
+        c = av.open(io.BytesIO(data))
+        rs = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        parts = []
+        for fr in c.decode(audio=0):
+            for o in rs.resample(fr):
+                parts.append(o.to_ndarray().reshape(-1))
+        for o in rs.resample(None):
+            parts.append(o.to_ndarray().reshape(-1))
+        c.close()
+        return (np.concatenate(parts).astype(np.float32) / 32768.0) if parts else np.zeros(0, dtype=np.float32)
+    except ImportError:
+        pass
+    import shutil
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        raise VoiceUnavailable("this audio format needs PyAV (installed with the voice add-on) or ffmpeg")
+    p = subprocess.run([ff, "-v", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "16000", "pipe:1"], input=data, capture_output=True, timeout=60)
+    return np.frombuffer(p.stdout, dtype=np.int16).astype(np.float32) / 32768.0
+
+
 def _unload_later():
     def check():
         with _LOCK:
@@ -79,7 +108,7 @@ def transcribe(cfg, wav_bytes, language=None):
         raise VoiceUnavailable("speech-to-text not installed (add-on 'voice'): needs faster-whisper + model in models/whisper")
     from faster_whisper import WhisperModel
     name = cfg["engines"]["voice"].get("stt_model", "base.en")
-    audio = _read_wav(wav_bytes)
+    audio = decode_audio(wav_bytes)
     if len(audio) < 1600:
         return {"text": "", "seconds": 0.0, "language": language or "en"}
     t0 = time.time()
@@ -105,14 +134,16 @@ def _clean_for_speech(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
-def synthesize(cfg, text):
+def synthesize(cfg, text, voice=None):
     """Return WAV bytes. Raises VoiceUnavailable when Piper or the voice file is missing."""
     if not tts_available(cfg):
         raise VoiceUnavailable("text-to-speech not installed (add-on 'voice'): needs runtime/piper + models/piper voice")
     text = _clean_for_speech(text)[:1500]
     if not text:
         raise ValueError("nothing to say")
-    exe, model = piper_paths(cfg)
+    exe, model = piper_paths(cfg, voice)
+    if not os.path.exists(model):
+        raise VoiceUnavailable(f"voice {voice} is not installed (see Downloads)")
     speed = float(cfg["engines"]["voice"].get("speed", 1.0)) or 1.0
     p = subprocess.run([exe, "--model", model, "--length_scale", str(round(1.0 / speed, 3)), "--output_file", "-"],
                        input=text.encode("utf-8"), capture_output=True, cwd=os.path.dirname(exe), timeout=120)

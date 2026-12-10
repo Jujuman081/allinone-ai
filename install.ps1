@@ -31,7 +31,7 @@ $PyVer = "3.12.10"; $NodeVer = "v24.22.3"
 function Brand {
   Write-Host ""
   Write-Host "  +----------------------------------------------------+" -ForegroundColor Magenta
-  Write-Host "  |  AIO Hub v2.1  local + API AI assistant, 12 agents  |" -ForegroundColor Magenta
+  Write-Host "  |  AIO Hub v2.2  local + API AI assistant, 15 agents  |" -ForegroundColor Magenta
   Write-Host "  |  Built by  J U J U M A N   (MIT licence)            |" -ForegroundColor Cyan
   Write-Host "  +----------------------------------------------------+" -ForegroundColor Magenta
   Write-Host ""

@@ -84,7 +84,7 @@ TIER_SETS = {
     "32b": {"reasoning": "deepseek-r1:32b", "coding": "qwen2.5-coder:32b", "vision": "qwen2.5vl:32b"},
     "70b": {"reasoning": "deepseek-r1:70b", "coding": "qwen2.5-coder:32b", "vision": "qwen2.5vl:72b"},
 }
-MAIN_ENGINES = ("brain", "research", "tools", "team", "documents", "forex", "browser")
+MAIN_ENGINES = ("brain", "research", "tools", "team", "documents", "forex", "browser", "translator")
 _GPU = {}
 
 

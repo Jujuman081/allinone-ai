@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.1: one assistant, twelve cooperating agents, local + API, USB-portable
+# AIO Hub v2.2: one assistant, fifteen cooperating agents, local + API, USB-portable
 
 </div>
 
@@ -21,9 +21,9 @@ planner** splits it into steps, runs them in order (or side by side when the har
 
 ```mermaid
 flowchart LR
-    U([You: text, voice, phone*]) --> R{Router + Team planner}
+    U([You: text, voice, phone, schedule]) --> R{Router + Team planner}
     M[(Memory<br/>facts, preferences, past chats)] -. context .-> R
-    R -->|one agent is enough| A1[Brain / Research / Coding / Documents / Vision / Image / Forex / Browser / Tools]
+    R -->|one agent is enough| A1[Brain / Research / Coding / Documents / Vision / Image / Forex / Browser / Tools / Translator / Screen]
     R -->|several agents needed| P[Plan: research → forex → voice]
     P --> S1[Step 1 agent] -->|result| S2[Step 2 agent] -->|result| S3[Step 3 agent]
     S3 --> V[Reviewer: checks the results, writes the answer]
@@ -57,6 +57,9 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 🛠 **Tools** | files, shell and Python in a sandbox folder; opt-in **Full PC access** | Qwen3 | – | `AIO_API_MODEL` |
 | 🧮 **Reasoning** | maths, logic, careful decisions | DeepSeek-R1 8B | 5.2 GB | `AIO_API_REASONING_MODEL` |
 | 👥 **Team** | planner → agents in sequence/parallel → reviewer | Qwen3 | – | `AIO_API_MODEL` |
+| 🌍 **Translator** | English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba, Igbo (+ Spanish, Portuguese, German, Swahili); back-translation check and an honest reliability note on every answer | Qwen3 8B (no thinking) | – | `AIO_API_MODEL` (strongly recommended for Hausa/Yoruba/Igbo) |
+| ⏰ **Scheduler** | "remind me in 20 minutes…", "every morning at 7 research Lagos news and read it by voice"; notifications and spoken alerts | none (deterministic parser) | – | – |
+| 🖥 **Screen helper** | "what's on my screen?": takes a screenshot only when you ask, reads it with the **local** vision model | moondream 1.8B or Qwen2.5-VL 7B | uses Vision | – |
 | 💻 **Coding** *(add-on)* | write, explain, fix code; hands to Tools to run it | Qwen2.5-Coder 7B q4 | 4.7 GB | `AIO_API_CODING_MODEL` |
 | 📄 **Documents** *(add-on)* | PDF/DOCX/TXT/MD, local embeddings, answers cite **file and page**; upload or add a folder | nomic-embed-text + Qwen3 | 0.3 GB | `AIO_API_EMBED_MODEL` |
 | 👁 **Vision** *(add-on)* | describe images, read screenshots; attach images in chat | moondream 1.8B (light) or Qwen2.5-VL 7B | 1.7 / 6.0 GB | `AIO_API_VISION_MODEL` |
@@ -65,7 +68,49 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 🌐 **Browser** *(add-on)* | drives a real Chromium: open, search, click, type, scroll, find, read, screenshot, download, tabs; persistent profile; asks before purchases/payments/sending | local model + vision for screenshots | 0.7 GB | optional |
 | 💹 **Forex** *(add-on)* | quotes, SMA/EMA/RSI/MACD/Bollinger/ATR/support-resistance, ATR-sized trade ideas, backtests, walk-forward, paper account, **gated live auto-trading** | Qwen3 | – | optional |
 
-Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
+Translator and Scheduler are core agents; the Screen helper is core too but **off until you switch it on** in Settings. Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
+
+### What's new in v2.2
+
+#### Scheduler: automations in plain English
+Say it in the chat (or on the **Schedule** tab): `in 20 minutes remind me to call Ade`, `every weekday at 8am research the latest Lagos news and read it by voice`,
+`tomorrow at 6pm check EURUSD and tell me`, `every Monday at 9 summarise my documents`. A small deterministic parser (no model, instant) understands once / every N minutes-hours /
+daily / weekly / monthly. Jobs live in `data/schedules/jobs.json`; a 10-second tick runs them while the hub is running. Delivery: bell + toast in the launcher, an OS notification, a **spoken
+alert** (Piper, also played on the PC's speakers), and your paired phone. `list my reminders`, `cancel the … reminder`, `pause …`, `resume …` work in chat.
+Safety: unattended jobs run in a restricted copy of the config (`scheduler.allowed_engines`): **no shell/Tools, Browser, Screen or Image**, no Full PC access, and a job can never create jobs. Missed runs (PC off)
+are skipped and announced, never silently replayed. E-mail/SMS/WhatsApp delivery is not built; asking for it gets an honest "not supported" reply.
+Tested live: "in 1 minute remind me to drink water by voice" fired on the real tick loop ~67 s later with a Piper audio file; a daily research-and-read-by-voice job ran through the restricted path (45 s, with audio).
+
+#### Phone companion (LAN only, off by default)
+**Settings → Phone companion → Enable** starts a separate small server (default port 8091). **Pair a phone** shows a QR code + 8-character one-time code (5 minutes, single use, 5 wrong tries = 60 s lock-out).
+Scan, open the link, done: the phone gets a token (stored only as a hash on the PC, revocable per device). The mobile page has chat, a **mic button** (records on the phone, the PC transcribes and answers, the reply is spoken),
+alerts from the scheduler, and your schedule. Rules: only addresses on your own network are accepted (192.168/10/172.16-31, loopback, link-local); the phone port exposes none of the launcher's API; phones only reach read-only agents
+(`phone.allowed_engines`: no Tools, Browser, Screen, Image, Full PC access or Settings); every request is logged without message text in `data/logs/phone.log`.
+The page is served over HTTPS with a self-signed certificate when `openssl` is available (your phone will warn once: Advanced → Continue) because browsers only allow the microphone on secure pages; without openssl it falls back to plain HTTP and the mic button opens the phone's own recorder.
+Windows may show a firewall prompt the first time you enable it. Never port-forward this port to the internet.
+
+#### Translator: what is honest and what is not
+| Language | Reliability on local 4B-14B models | Notes |
+|---|---|---|
+| French | **high** | proof-read anything important (our test: "Good morning" came out as "Bon jour" once) |
+| Arabic | **good** (Modern Standard) | dialects are weaker; no diacritics added |
+| Nigerian Pidgin | **limited** | short everyday phrases are sometimes right; there is no spelling standard |
+| Hausa, Yoruba, Igbo | **poor** | in our tests on Qwen3 8B most output was wrong or nonsense, even greetings |
+Measured on Qwen3 8B q4 (non-thinking), 5 phrases per language, back-translation overlap = how much of the original meaning survives a round trip (1.0 = all):
+French 0.89, Arabic 0.91, Pidgin 0.33, Yoruba 0.26, Igbo 0.19, Hausa 0.0 (repetitive garbage). Every answer carries the language's reliability note; for limited/poor languages the Translator also **translates back to English** so you can see
+what it really said, and prints a **⚠ probably WRONG** warning when the round trip does not match. If a small model gets stuck repeating itself (it does in Hausa/Igbo) you get a plain explanation, not a crash.
+**For real Hausa/Yoruba/Igbo work add an API key** (hybrid mode then uses the API model) or run a 32B+ model; this is untested here. Spoken output: French and Arabic Piper voices install on demand (French tested); there is no offline voice for Hausa/Yoruba/Igbo, and Pidgin uses the English voice.
+`Translate to French and read it aloud: "…"` chains Translator → Voice and speaks the translation word for word (no reviewer rewriting it).
+
+#### Screen helper
+Off by default (**Settings → Screen helper**). When on, "what's on my screen?" / "read the error on my screen" takes **one** screenshot at that moment (never in the background), shrinks it to 1280 px, keeps the last 5 on this PC (**Delete saved screenshots** wipes them)
+and asks the **local** vision model about it. Screenshots are never sent to an API (`screen.local_only`), and the helper refuses to run from the phone or a schedule. It will not repeat passwords or keys it can see.
+Backends: Pillow (tested on a real display), PowerShell/System.Drawing (Windows), screencapture (macOS), grim, gnome-screenshot, scrot, maim, ImageMagick. The light **moondream** model describes a screen coarsely and invents details (our test: right on the overall look, wrong when asked to read text);
+install **Qwen2.5-VL 7B** (Vision add-on) for reading errors and forms. Qwen2.5-VL itself is untested here.
+
+#### Download manager
+**Downloads** tab (and a progress pill in the tab bar that stays visible): models, add-ons and voices download one at a time with bytes, speed, ETA, a free-disk check, **Pause / Resume / Cancel** and a history. Partial files are kept, so closing the launcher or losing the connection resumes with a Range request
+instead of starting over (a cancelled download also keeps its partial file, so asking for the model again continues it). Tested against the real registry: all-minilm (46 MB), qwen3:0.6b (pause at 63 MB of 523 MB, resume, finished and registered with Ollama), and the French Piper voice (63 MB).
 
 ### Light and Deep thinking
 
@@ -164,9 +209,9 @@ Screenshots: [`docs/screenshots/`](docs/screenshots).
 
 ## Tested
 
-`python3 -m unittest discover -s hub/tests` → 73 offline tests (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
+`python3 -m unittest discover -s hub/tests` → 107 offline tests (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
 live-gate and every hard limit, kill switch, Full PC access refusals, memory secret refusal, skills, team planner/chain/reviewer, tiers and model switching, watch controls,
-wake matching). Live runs on the 16 GB CPU box are listed in the release notes. **Untested here:** MetaTrader 5 on a real terminal, OANDA with real credentials,
+wake matching, scheduler parsing/firing/safety, phone pairing/LAN rules/restrictions, translator, screen helper, download pause/resume/cancel against a fake registry). Live runs on the 16 GB CPU box are listed in the release notes. **Untested here (v2.2):** a real phone scanning the QR and its microphone over the self-signed certificate; Windows paths for screenshots, OS notifications, speaker playback and the firewall prompt; macOS/Wayland capture; real speaker output and OS notifications (the test box has none); Qwen2.5-VL screen reading; 14B/32B and API-model translation quality; the Arabic voice; downloads on a slow or flaky connection. **Untested here (v2.1):** MetaTrader 5 on a real terminal, OANDA with real credentials,
 Vosk and openWakeWord, the desktop preview, Windows installer paths and the headed browser window, GPU paths, and Qwen2.5-VL 7B / the 14B-70B tiers.
 
 ## Install — one command
@@ -278,6 +323,8 @@ aio-hub remember "I prefer short answers"
 | [Qwen3](https://huggingface.co/Qwen) | brain / research / tools models | Apache-2.0 |
 | [DeepSeek-R1 distills](https://huggingface.co/deepseek-ai) | reasoning model | MIT (Qwen-based weights: Apache-2.0) |
 | [Python](https://www.python.org) embeddable · [Node.js](https://nodejs.org) | portable runtimes | PSF-2.0 · MIT |
+| [segno](https://github.com/heuer/segno) (vendored in `hub/vendor/segno`) | QR code for phone pairing | BSD-3-Clause |
+| [Piper](https://github.com/rhasspy/piper) voices (en_GB-alan, fr_FR-siwis, ar_JO-kareem) | offline speech output | MIT code; each voice has its own licence (see the voices' model cards) |
 | DuckDuckGo HTML / Wikipedia API (optional SearXNG, Brave, Tavily) | web search for the research engine | their own terms; not bundled |
 
 AIO Hub's code, launcher UI and names are original to this project; it is not affiliated with any commercial
@@ -383,7 +430,8 @@ See `modules/_template/README.md`.
 install.ps1                Windows one-command installer (normal or -Portable USB)
 get.sh                     Linux/macOS one-command bootstrap (curl | bash)
 hub/                       AIO Hub: aio_hub.py + aiohub/ (router, engines, llm, guard, store, server), web/ launcher UI,
-                           skills/, openclaw-skills/ (hand-off skills), tests/ (offline tests with fake model servers)
+                           skills/, openclaw-skills/ (hand-off skills), tests/ (offline tests with fake model servers);
+                           v2.2: scheduler.py, phone.py + web/phone.html, translator.py, screen.py, downloads.py, vendor/segno (QR, BSD)
 portable/                  launchers (start/stop .ps1 + .sh), env, README-PORTABLE.txt
 scripts/portable-install.sh  self-contained install into one folder / USB (Linux/macOS)
 scripts/ollama_store.py    model store tool: import existing models, resumable direct pull (no Ollama downloader needed)

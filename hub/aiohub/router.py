@@ -43,6 +43,20 @@ RULES = {
               (r"\b(buy|sell|long|short)\b.{0,20}\b(eur|gbp|usd|jpy|chf|aud|nzd|cad)", 3),
               (r"\b(oanda|metatrader|mt5|mt4|trading bot|auto[- ]?trad\w*)\b", 3),
               (r"\b(analy[sz]e|analysis|read|check|look at)\b.{0,18}\b(the )?(chart|candles?|pair|technicals?|price action)\b", 3), (r"\b(technical analysis|technicals)\b", 2)],
+    "scheduler": [(r"\bremind me\b", 5), (r"\b(set|create|add|make|schedule)\b.{0,12}\b(a |an |me a )?(reminder|alarm|schedule|automation|scheduled (task|job))\b", 5),
+                  (r"\b(every|each)\s+(day|morning|afternoon|evening|night|weekday|weekdays|weekend|hour|\d+\s*(minutes?|mins?|hours?)|(mon|tues?|wednes|thurs?|fri|satur|sun)day)\b", 4),
+                  (r"\bin\s+\d+\s*(minutes?|mins?|hours?|days?)\b.{0,40}\b(tell|remind|notify|ping|alert|check|send|read)\b", 4),
+                  (r"\b(tell|ping|notify|alert) me (at|in \d|every|tomorrow)\b", 3),
+                  (r"\b(list|show|cancel|delete|pause|resume|clear)\b.{0,25}\b(my )?(reminders?|schedules?|scheduled|automations?)\b", 5),
+                  (r"\b(daily|hourly|weekly|monthly)\b.{0,30}\b(digest|summary|report|reminder|check|briefing|news|alert)\b", 3), (r"\bautomate\b", 2)],
+    "translator": [(r"\btranslate\b", 4), (r"\btranslat(ion|ing|or)s?\b", 2),
+                   (r"\bhow (do|would|can|should) (you|i|we) say\b.{0,80}\b(in|into) (the )?(nigerian )?(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili)\b", 6),
+                   (r"\b(say|write|put|word|phrase|type|tell (him|her|them))\b.{0,60}\b(in|into) (the )?(nigerian )?(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili)\b", 4),
+                   (r"\b(what is|what'?s|what does)\b.{0,50}\b(in|into) (the )?(nigerian )?(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili)\b", 4),
+                   (r"\b(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili) (translation|version)\b", 4), (r"\b(in|into) (the )?(nigerian )?(pidgin|hausa|yoruba|igbo)\b", 3)],
+    "screen": [(r"\b(look at|see|read|check|describe|explain|what'?s on|what is on|help me with|what am i looking at|summari[sz]e)\b.{0,30}\b(my |the |this |current )?(screen|desktop|display)\b", 5),
+               (r"\bwhat(?:'?s| is) (?:on|in) my (?:screen|display|desktop)\b", 6), (r"\bwhat am i (looking|staring) at\b", 5),
+               (r"\b(take|grab|capture) a screenshot\b", 4), (r"\bmy screen\b", 3), (r"\b(error|dialog|popup|message|window) (on|in) my screen\b", 5)],
 }
 _C = {e: [(re.compile(r, re.I), w) for r, w in rs] for e, rs in RULES.items()}
 ENGINE_HELP = {
@@ -57,9 +71,12 @@ ENGINE_HELP = {
     "image": "generate a picture from a text description",
     "browser": "drive a real web browser: open sites, search, click, type, scroll, read pages, take screenshots, download files",
     "team": "a big multi-part job: a planner splits it into steps, runs several agents in order and a reviewer checks the result",
+    "translator": "translate text between English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba and Igbo (small-language quality is limited and flagged)",
+    "scheduler": "set reminders and automations in plain English (\"every morning at 7 ...\", \"in 20 minutes remind me ...\"), list or cancel them",
+    "screen": "look at the user's screen right now (screenshot + vision) and help with what is on it",
     "forex": "currency prices, technical analysis, trade ideas, backtests, paper trading",
 }
-TIE_ORDER = ("forex", "browser", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
+TIE_ORDER = ("scheduler", "screen", "translator", "forex", "browser", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
 
 
 def score(text):
@@ -81,6 +98,8 @@ def classify_llm(cfg, text, allowed):
 def route(cfg, text, use_llm=None, has_image=False, has_audio=False):
     """Return (engine, reason)."""
     allowed = enabled_engines(cfg)
+    if "screen" not in allowed:
+        allowed = allowed + ["screen"]          # routable even when OFF so the user gets the "turn it on in Settings" answer, not a guess from the brain
     if has_image and "vision" in allowed:
         return "vision", "image attached"
     if has_audio and "voice" in allowed:

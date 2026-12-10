@@ -31,6 +31,10 @@ def resolve(cfg, engine, task, requested=None, source="text"):
     """Return (mode, reason). requested: light | deep | auto | None (config default)."""
     th = cfg.get("thinking", {})
     req = (requested or th.get("default", "auto") or "auto").lower()
+    if engine in ("scheduler", "screen"):
+        return "light", f"{engine} is quick"
+    if engine == "translator":
+        return ("light", "chosen by user") if req == "light" else ("deep", "translation uses the full model (no thinking mode)")
     if engine in ALWAYS_LIGHT:
         return "light", f"{engine} is always light"
     if req in ("light", "deep"):

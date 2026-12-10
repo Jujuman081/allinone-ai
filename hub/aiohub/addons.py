@@ -1,6 +1,6 @@
 """Optional add-on agents: sizes, auto-selection for the machine, and the installer (stdlib only, runs on the portable Python).
 Everything is downloaded into AIO_ROOT (models/, runtime/) so a USB drive stays self-contained. Each add-on loads only on demand."""
-import importlib.util, io, json, os, platform, re, shutil, subprocess, sys, tarfile, urllib.request, zipfile
+import threading, importlib.util, io, json, os, platform, re, shutil, subprocess, sys, tarfile, urllib.request, zipfile
 from . import config, detect
 
 SCRIPTS = os.path.join(os.path.dirname(config.HUB_DIR), "scripts")
@@ -48,6 +48,13 @@ def recommend(ram=None, gpu=None, free_gb=None, vision="auto"):
     return pick, var
 
 
+_TL = threading.local()   # download manager hooks: _TL.progress(done, total), _TL.cancel() -> bool
+
+
+class Cancelled(Exception):
+    pass
+
+
 def _store_tool():
     spec = importlib.util.spec_from_file_location("ollama_store", os.path.join(SCRIPTS, "ollama_store.py"))
     m = importlib.util.module_from_spec(spec)
@@ -65,13 +72,22 @@ def _download(url, dst, label=""):
             with urllib.request.urlopen(req, timeout=60) as r, open(part, "ab" if have and r.status == 206 else "wb") as f:
                 if have and r.status != 206:
                     have = 0
+                total = int(r.headers.get("Content-Length") or 0) + (have if r.status == 206 else 0)
+                done = have if r.status == 206 else 0
                 while True:
                     ch = r.read(1 << 20)
                     if not ch:
                         break
                     f.write(ch)
+                    done += len(ch)
+                    if getattr(_TL, "progress", None):
+                        _TL.progress(done, total)
+                    if getattr(_TL, "cancel", None) and _TL.cancel():
+                        raise Cancelled()
             os.replace(part, dst)
             return
+        except Cancelled:
+            raise
         except Exception as e:
             print(f"    retry {attempt + 1} ({type(e).__name__})", flush=True)
             have = os.path.getsize(part) if os.path.exists(part) else 0
@@ -114,7 +130,10 @@ def pull_ollama(tags):
                 imported = True
                 break
         if not imported:
-            st.pull(_models_store(), t)
+            try:
+                st.pull(_models_store(), t, getattr(_TL, "progress", None), getattr(_TL, "cancel", None))
+            except st.Cancelled:
+                raise Cancelled()
 
 
 def _py_with_pip():
