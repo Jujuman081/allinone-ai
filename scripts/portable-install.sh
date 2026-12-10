@@ -15,7 +15,7 @@ while [ $# -gt 0 ]; do case "$1" in
 [ -n "$ROOT" ] || { echo "need --dir"; exit 2; }
 brand() {
   printf '\n\033[1;35m  +----------------------------------------------------+\033[0m\n'
-  printf '\033[1;35m  |\033[0m  \033[1mAIO Hub v2.2\033[0m  local + API AI assistant, 15 agents  \033[1;35m|\033[0m\n'
+  printf '\033[1;35m  |\033[0m  \033[1mAIO Hub v2.3\033[0m  local + API AI assistant, 15 agents  \033[1;35m|\033[0m\n'
   printf '\033[1;35m  |\033[0m  Built by  \033[1;36mJ U J U M A N\033[0m   (MIT licence)            \033[1;35m|\033[0m\n'
   printf '\033[1;35m  +----------------------------------------------------+\033[0m\n\n'
 }

@@ -151,7 +151,7 @@ def cmd_setup_openclaw(a):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog="aio-hub", description="AIO Hub: ten cooperating AI engines (4 core + 6 add-ons), local + API.")
+    ap = argparse.ArgumentParser(prog="aio-hub", description="AIO Hub: cooperating AI agents (core + optional add-ons), local + API.")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="run the launcher web UI + API on 127.0.0.1")

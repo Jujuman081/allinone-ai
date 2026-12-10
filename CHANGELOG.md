@@ -1,5 +1,17 @@
 # Changelog — built by JUJUMAN
 
+## v2.3.0 (final planned release)
+- **Phone Full control** (opt-in): second pairing level with its own QR code + PIN (PBKDF2), any agent from the phone, live **Watch stream** (SSE, long-poll fallback, browser frames, Pause/Resume/Stop), **Approve / Deny** cards for destructive tool actions and **every live forex trade** (`phone.confirm_live_trades`, default on; no answer = no trade), chat **history synced** with the desktop, progress notifications per step (system notification / in-page toast; Web Push **beta**, RFC 8291 verified with the test vector), installable **PWA**.
+- **Live call mode (beta)** over a WebSocket (own RFC 6455 implementation): VAD → Whisper → light mode → sentence-streamed Piper, narration of long tasks, barge-in, "stop" / "hang up" voice commands.
+- **Remote access** (off by default): `aio-hub remote tailscale|cloudflare` + docs/REMOTE.md; remote requests only for Full-control phones unlocked with the PIN, rate limited, optional Tailscale-login allow-list, phone port only (never the main API).
+- **Hausa / Yoruba / Igbo**: optional NLLB-200 distilled 600M / 1.3B (CTranslate2, int8, CPU; CC-BY-NC) with sha256-pinned downloads; African languages route to it (`translator.african`), new "fair" rating, round-trip scores re-measured (Hausa 0.0 → 0.87, Yoruba 0.17 → 0.64, Igbo 0.11 → 0.91; see README).
+- **Team planner v2**: model-written dependency graphs (validated), parallel steps within RAM limits (never two heavy models), live progress checklist in Watch (launcher + phone).
+- **Scheduler triggers**: forex price / crossing / RSI / big-move alerts and web-page watches ("tell me when…"), notify only.
+- **Streamed TTS**: persistent Piper process, `/api/tts/stream`, next-sentence prefetch in the launcher.
+- **Documents folder watcher** (off by default).
+- **Windows hardening**: `-DryRun` on install.ps1 and the launchers, PSScriptAnalyzer-clean, `aio-hub doctor` + Settings → System check, pure-Python certificate fallback without openssl, stale-PID safety, DPI-aware screen capture. **Fixed:** PowerShell notification text with typographic quotes (‘ ’) could break out of the string (command injection); data now travels via environment variables and `-EncodedCommand`.
+- Final debugging pass: see the release notes.
+
 ## v2.2.0
 - **Scheduler** (new core agent): natural-language reminders and automations (once / every N / daily / weekly / monthly) with launcher bell + toasts, OS notification, spoken alerts (Piper) and phone delivery. Unattended jobs run restricted (no Tools, Browser, Screen, Image, Full PC access); a job cannot create jobs; missed runs are skipped and announced. List / cancel / pause / resume in chat or on the new Schedule tab.
 - **Phone companion** (off by default, LAN only): separate small server, QR + one-time code pairing, hashed revocable device tokens, read-only agent set, mobile page with chat, mic, alerts and schedule, HTTPS via a self-signed cert when openssl is present, audit log without message text.

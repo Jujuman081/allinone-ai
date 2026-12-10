@@ -420,3 +420,25 @@ class NllbRoutingTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LightReasoningRetry(Base):
+    """v2.3 final pass: a reasoning model that burns the light-mode cap on hidden thinking must not return an empty answer."""
+
+    def test_retry_when_thinking_ate_the_cap(self):
+        from unittest import mock
+        from aiohub import llm, config
+        cfg = self.cfg()
+        calls = []
+
+        def fake(cfg_, model, messages, think=False, max_tokens=None, timeout=600, stream_cb=None, guard_marker=False):
+            calls.append((think, max_tokens))
+            if max_tokens:
+                return {"text": "", "thinking": "hmm...", "truncated": True, "model": model, "via": "local"}
+            return {"text": "391", "thinking": "17*23", "truncated": False, "model": model, "via": "local"}
+        with mock.patch.object(llm, "call_local", fake):
+            r = llm.complete(cfg, "reasoning", [{"role": "system", "content": "s"}, {"role": "user", "content": "17*23?"}], mode="light")
+        self.assertEqual(r["text"], "391")
+        self.assertEqual(len(calls), 2)
+        self.assertIsNone(calls[1][1])
+        self.assertTrue(any("retried" in n for n in r["notes"]))

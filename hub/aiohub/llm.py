@@ -367,6 +367,12 @@ def complete(cfg, engine, messages, max_tokens=None, escalate=False, mode=None, 
     try:
         r = call_local(cfg, model, messages, think=think, max_tokens=max_t, timeout=int(hyb.get("local_timeout", 600)),
                        stream_cb=cb, guard_marker=guard_marker)
+        if mode == "light" and not r["text"].strip() and not r.get("marker") and (r.get("truncated") or r.get("thinking")):
+            # a reasoning model (e.g. deepseek-r1) spent the whole light-mode cap on hidden thinking: give it room instead of
+            # returning nothing (the engine's own thinking setting and no cap, bounded by the normal timeout)
+            notes.append("light cap used up by thinking; retried without the cap")
+            r = call_local(cfg, model, messages, think=bool(ecfg.get("think", False)), max_tokens=max_tokens,
+                           timeout=int(hyb.get("local_timeout", 600)), stream_cb=cb, guard_marker=False)
         if prof == "hybrid" and api["key"] and not r["text"].strip() and mode != "light" and not r.get("marker"):
             raise LLMError("empty local answer")
     except LLMError as e:

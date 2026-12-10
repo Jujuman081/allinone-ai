@@ -496,7 +496,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(data)
-        _log(getattr(self, "_devid", None), self.command, self.path, self._ip(), code)
+        _log(getattr(self, "_devid", None), self.command, urlparse(self.path).path, self._ip(), code)   # never log the query: it can carry the token (SSE / WebSocket)
 
     def _dev(self):
         tok = self.headers.get("X-Phone-Token", "") or (parse_qs(urlparse(self.path).query).get("t") or [""])[0]

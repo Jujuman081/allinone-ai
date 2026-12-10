@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.2: one assistant, fifteen cooperating agents, local + API, USB-portable
+# AIO Hub v2.3: one assistant, fifteen cooperating agents, local + API, USB-portable
 
 </div>
 
@@ -70,6 +70,41 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 
 Translator and Scheduler are core agents; the Screen helper is core too but **off until you switch it on** in Settings. Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
 
+### What's new in v2.3 (the final planned release)
+
+#### Phone Full control, live call and remote access (opt-in; read [docs/REMOTE.md](docs/REMOTE.md))
+Two phone levels now exist. **Limited** (default, unchanged) and **Full control**: turn it on in Settings → Phone companion, set a PIN (6-12 digits, stored as a salted PBKDF2 hash), then pair with the *Full-control QR code* (the phone also asks for the PIN).
+A Full-control phone can run **any agent** (tools, browser, forex, team, screen…), sees the **Watch stream** (steps, tool output, browser frames; Pause / Resume / Stop), keeps **the same chat history as the desktop** (session list, two-way sync),
+gets **Approve / Deny cards** for destructive tool actions and for **every live forex trade** (setting on by default; no answer = denied), and shows progress notifications as each step completes (system notification when the page is in the background, in-page toast otherwise; Web Push is beta).
+**Call mode (beta):** tap the phone button and talk. Mic audio streams over a WebSocket → voice-activity detection → Whisper → *light mode* → the reply is spoken sentence by sentence with Piper. It narrates long jobs ("Opening the site… Found it."), and talking over it stops it (barge-in); "stop" cancels the task, "hang up" ends the call.
+It installs as an **app** (PWA: "Add to Home screen"). **Remote access is OFF by default** and only through a private tunnel you set up: `aio-hub remote tailscale` (preferred; `tailscale serve`, never Funnel) or `aio-hub remote cloudflare`. Remote requests are only served to Full-control phones that unlocked with the PIN (2-hour windows), rate-limited,
+optionally restricted to your Tailscale login, and the main API (port 8089) is never reachable from the phone port.
+Tested: pairing/PIN lock-outs, levels, remote guard + rate limits, async asks, the Approve/Deny flow for a tool and for a live-trade approval, the SSE watch stream, history sync, PWA files, the call loop over a real WebSocket with generated audio (transcript, per-sentence audio, narration, barge-in),
+and the phone page in a real headless mobile Chromium (pairing UI, stream rendering, approval cards, chat sync, a call with a fake microphone). **Not tested:** a real phone, Web Push against a real push service, Tailscale/Cloudflare tunnels, a real mic/speaker echo loop (barge-in thresholds are tuned on synthetic audio).
+
+#### Hausa / Yoruba / Igbo: dedicated translation model (optional download)
+**Settings → Translator → Install** fetches Meta's NLLB-200 distilled (600M, 0.7 GB, or 1.3B, 1.5 GB; CTranslate2 int8 on CPU, ~0.2-0.5 s per phrase) and routes those languages to it (`translator.african`: auto | nllb | api | llm).
+Licence **CC-BY-NC-4.0 (non-commercial)**; never bundled. Same 3-phrase round-trip test as v2.2 (keywords right / back-translation overlap), Qwen3 8B chat model → NLLB 600M: **Hausa 0/3, 0.0 → 3/3, 0.87**; **Yoruba 0/3, 0.17 → 1/3, 0.64** (1.3B: 2/3); **Igbo 0/3, 0.11 → 1/3, 0.91** (1.3B: 1/3, 0.59); French/Arabic are unchanged (the chat model stays slightly better there).
+Reliability is now rated **fair** (was *poor*): better, still not something to trust for names, idioms, tone marks or long text; a back-translation is still shown. Caveat: the overlap score is a self-consistency check (the same model translates back), and our keyword set is small, so treat the numbers as indicative. Pidgin is not an NLLB language.
+
+#### Team planner v2: model-written plans, parallel steps, progress view
+Long multi-part requests the rules can't split are planned by the model as a small dependency graph (`[{id, engine, task, after:[…]}]`, max 6 steps, validated: unknown agents, bad or cyclic dependencies are dropped). Independent steps run **in parallel** within RAM limits:
+the cap is `team.max_parallel` (auto = 1 on one local model, 3 with an API), cut to 1 when free RAM is under 6 GB, and **never two heavy models at once** (vision / image / voice). Failed steps don't block dependants (the reviewer reports them). The **Watch** panel (launcher and phone) shows the plan as a live checklist (queued → running → done/failed with seconds).
+`team.planner`: `auto` (rules first; a model plan only for long clearly multi-part requests), `rules`, `model`.
+
+#### Scheduler triggers: alerts and watches
+`tell me when EURUSD goes above 1.0950`, `alert me if GBP/USD drops below 1.25 and say it out loud`, `let me know when USDJPY hits 150.5` (crossing), `alert me when EURUSD RSI falls below 30 on the daily`, `notify me if EURUSD moves more than 0.5% in an hour`,
+`watch https://shop.example.com/item and tell me when it says 'in stock'` (or "…when it changes"). Polled every 5-15 minutes (min 60 s; "check every 10 minutes"), no model call, one notification then it switches itself off ("keep watching" repeats, at most hourly). Delivered like any reminder (bell, OS notification, voice, phone). Alerts only notify; they never trade. Data is the forex agent's free, slightly delayed feed.
+
+#### Streamed text-to-speech
+Piper now stays loaded between sentences (≈0.11 s per sentence instead of ≈0.32 s), `/api/tts/stream` streams one WAV per sentence as it is ready, and the launcher prefetches the next sentence while the current one plays. The phone call speaks sentence by sentence the same way.
+
+#### Documents folder watcher (off by default)
+Documents tab → **Watch this folder**: new and changed PDF/DOCX/TXT/MD files are indexed a few seconds after they stop changing, deleted files leave the index, with a notification. Plain polling (every 30 s, 25 files per pass), read-only on your folders, same on Windows/macOS/Linux/USB.
+
+#### Windows hardening and a debugging pass
+`install.ps1` has `-DryRun` (and the launchers `-DryRun`/`-SkipCheck`); the scripts are **PSScriptAnalyzer-clean** and were executed under PowerShell 7 on Linux; `aio-hub doctor` (also Settings → System check) checks drive format, path length, ports, firewall, runtimes, and the certificate fallback (pure-Python ECDSA self-signed cert when `openssl` is missing). Found and fixed in the PowerShell notification path: a typographic-quote command injection. See CHANGELOG for the full list of fixes from the final pass.
+
 ### What's new in v2.2
 
 #### Scheduler: automations in plain English
@@ -95,7 +130,7 @@ Windows may show a firewall prompt the first time you enable it. Never port-forw
 | French | **high** | proof-read anything important (our test: "Good morning" came out as "Bon jour" once) |
 | Arabic | **good** (Modern Standard) | dialects are weaker; no diacritics added |
 | Nigerian Pidgin | **limited** | short everyday phrases are sometimes right; there is no spelling standard |
-| Hausa, Yoruba, Igbo | **poor** | in our tests on Qwen3 8B most output was wrong or nonsense, even greetings |
+| Hausa, Yoruba, Igbo | **poor** with the chat model, **fair** with the optional NLLB model (v2.3) | NLLB-200 distilled 600M (CTranslate2, CPU, ~0.6 GB, CC-BY-NC) routes these automatically once downloaded. Round-trip overlap on our 3-phrase test (chat model → NLLB 600M): Hausa 0.0 → 0.87, Yoruba 0.17 → 0.64, Igbo 0.11 → 0.91. Still proof-read: tiny samples, and Yoruba/Igbo tone marks are often lost |
 Measured on Qwen3 8B q4 (non-thinking), 5 phrases per language, back-translation overlap = how much of the original meaning survives a round trip (1.0 = all):
 French 0.89, Arabic 0.91, Pidgin 0.33, Yoruba 0.26, Igbo 0.19, Hausa 0.0 (repetitive garbage). Every answer carries the language's reliability note; for limited/poor languages the Translator also **translates back to English** so you can see
 what it really said, and prints a **⚠ probably WRONG** warning when the round trip does not match. If a small model gets stuck repeating itself (it does in Hausa/Igbo) you get a plain explanation, not a crash.
@@ -209,9 +244,9 @@ Screenshots: [`docs/screenshots/`](docs/screenshots).
 
 ## Tested
 
-`python3 -m unittest discover -s hub/tests` → 107 offline tests (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
+`cd hub && python3 -m unittest discover -s tests -p "test_*.py"` → **180 tests, all passing** (incl. 5 Playwright tests of the phone page in a real headless Chromium, which skip themselves when Chromium is missing) (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
 live-gate and every hard limit, kill switch, Full PC access refusals, memory secret refusal, skills, team planner/chain/reviewer, tiers and model switching, watch controls,
-wake matching, scheduler parsing/firing/safety, phone pairing/LAN rules/restrictions, translator, screen helper, download pause/resume/cancel against a fake registry). Live runs on the 16 GB CPU box are listed in the release notes. **Untested here (v2.2):** a real phone scanning the QR and its microphone over the self-signed certificate; Windows paths for screenshots, OS notifications, speaker playback and the firewall prompt; macOS/Wayland capture; real speaker output and OS notifications (the test box has none); Qwen2.5-VL screen reading; 14B/32B and API-model translation quality; the Arabic voice; downloads on a slow or flaky connection. **Untested here (v2.1):** MetaTrader 5 on a real terminal, OANDA with real credentials,
+wake matching, scheduler parsing/firing/safety, phone pairing/LAN rules/restrictions, translator, screen helper, download pause/resume/cancel against a fake registry). Live runs on the 16 GB CPU box are listed in the release notes. **v2.3 final pass (all run for real on the box):** every launcher tab and Settings in headless Chromium with zero JS console errors or failed API calls; all 15 agents asked once through the CLI (screen is OFF by design); a fresh `curl | bash` install from GitHub; PSScriptAnalyzer + `install.ps1 -DryRun`; the phone pages over the real HTTPS server with a PIN-paired Full-control phone. **Untested here (v2.3):** a real phone and its microphone/speaker (echo, barge-in thresholds), Web Push against a real push service, the PWA install and service worker on a trusted HTTPS address (it cannot register on the self-signed LAN certificate), real Tailscale / Cloudflare tunnels, a real Windows PC, MetaTrader 5/OANDA. **Live trading was never executed in any test.** **Untested here (v2.2):** a real phone scanning the QR and its microphone over the self-signed certificate; Windows paths for screenshots, OS notifications, speaker playback and the firewall prompt; macOS/Wayland capture; real speaker output and OS notifications (the test box has none); Qwen2.5-VL screen reading; 14B/32B and API-model translation quality; the Arabic voice; downloads on a slow or flaky connection. **Untested here (v2.1):** MetaTrader 5 on a real terminal, OANDA with real credentials,
 Vosk and openWakeWord, the desktop preview, Windows installer paths and the headed browser window, GPU paths, and Qwen2.5-VL 7B / the 14B-70B tiers.
 
 ## Install — one command

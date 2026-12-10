@@ -6,7 +6,7 @@
 # (--model, --reasoning, --profile, --no-openclaw, --no-models, --system-ollama).
 # --full additionally runs the classic install.sh (all v1 modules: coding, RE, voice, video ...) with --auto.
 set -euo pipefail
-printf '\n\033[1;35m  +----------------------------------------------------+\033[0m\n  |  \033[1mAIO Hub v2.2\033[0m  local + API AI assistant, 15 agents  |\n  |  Built by  \033[1;36mJ U J U M A N\033[0m   (MIT licence)            |\n\033[1;35m  +----------------------------------------------------+\033[0m\n\n'
+printf '\n\033[1;35m  +----------------------------------------------------+\033[0m\n  |  \033[1mAIO Hub v2.3\033[0m  local + API AI assistant, 15 agents  |\n  |  Built by  \033[1;36mJ U J U M A N\033[0m   (MIT licence)            |\n\033[1;35m  +----------------------------------------------------+\033[0m\n\n'
 printf '  options: --model auto|1.7b|4b|8b|14b|32b|70b  --addons auto|none|coding,documents,vision,voice,image,browser,forex  --vision auto|light|mid|full\n\n'
 REPO="https://github.com/Jujuman081/allinone-ai"; BRANCH="${AIO_BRANCH:-main}"
 DIR="$HOME/AllInOneAI"; FULL=0; ARGS=()

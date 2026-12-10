@@ -6,7 +6,7 @@
 While a long task runs it narrates what it is doing ("Opening the site…", "Found it.") from the live activity stream.
 Barge-in: speech while the assistant is talking cancels the rest of its speech at once (server side), and the phone stops playing.
 Text frames (JSON) carry state, transcripts, narration, replies and confirmation prompts."""
-import array, io, json, math, queue, re, threading, time, wave
+import array, io, json, math, os, queue, re, threading, time, wave
 
 from . import activity, config
 
@@ -220,7 +220,16 @@ class Call:
 
     def _handle(self, utt):
         self.set_state("thinking")
-        t = self.stt_fn(pcm_to_wav(utt))
+        wavb = pcm_to_wav(utt)
+        dbg = os.environ.get("AIO_CALL_DEBUG_DIR")                 # developer aid: keep what the PC heard from the phone
+        if dbg:
+            try:
+                os.makedirs(dbg, exist_ok=True)
+                with open(os.path.join(dbg, "utt-%d.wav" % int(time.time() * 1000)), "wb") as f:
+                    f.write(wavb)
+            except OSError:
+                pass
+        t = self.stt_fn(wavb)
         text = (t.get("text") or "").strip()
         self.stats["utterances"] += 1
         if not text or len(text) < 2:

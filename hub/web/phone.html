@@ -62,7 +62,7 @@ input.pin{width:100%;font:600 22px ui-monospace,monospace;letter-spacing:.3em;te
  <button class="pri" id="dounlock" style="width:100%">Unlock</button><p><button id="skiplock" style="width:100%">Continue with limited access</button></p><p id="lerr" class="err"></p>
 </section>
 <section id="app" hidden style="display:flex;flex-direction:column;flex:1;min-height:0">
- <div id="tabs"><button class="on" data-v="chat">Chat</button><button data-v="watch" class="ctl" hidden>Watch</button><button data-v="call" class="ctl" hidden>Call</button><button data-v="inbox">Alerts <span id="badge"></span></button><button data-v="me">More</button></div>
+ <div id="tabs"><button class="on" data-v="chat">Chat</button><button data-v="watch" class="ctl" hidden>Watch</button><button data-v="call" class="ctl" hidden>Call <small>beta</small></button><button data-v="inbox">Alerts <span id="badge"></span></button><button data-v="me">More</button></div>
  <main>
   <div class="view on" id="v-chat">
    <div class="row" id="sesrow" hidden><select id="sessel" style="flex:1"></select><button id="newses">+ New</button></div>
@@ -74,7 +74,7 @@ input.pin{width:100%;font:600 22px ui-monospace,monospace;letter-spacing:.3em;te
    <img id="frame" alt="browser view" hidden><div id="wlog"></div></div>
   <div class="view" id="v-call">
    <button id="callbtn" class="pri" aria-label="Start call">📞</button><div id="cstate" class="mut">Tap to start a hands-free call</div>
-   <p class="mut" style="font-size:13px;text-align:center">Just talk. It answers out loud and tells you what it's doing during long tasks. Start talking to interrupt it.</p>
+   <p class="mut" style="font-size:13px;text-align:center"><b>Beta.</b> Just talk. It answers out loud and tells you what it's doing during long tasks. Start talking to interrupt it.</p>
    <div id="ctx"></div></div>
   <div class="view" id="v-inbox"><div id="inbox"></div></div>
   <div class="view" id="v-me">
