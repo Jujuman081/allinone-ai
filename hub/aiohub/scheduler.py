@@ -380,12 +380,10 @@ def os_notify(title, text):
         if sys.platform.startswith("linux") and shutil.which("notify-send"):
             subprocess.run(["notify-send", "-a", "AIO Hub", title, text[:240]], timeout=5, check=False)
         elif sys.platform == "darwin":
-            subprocess.run(["osascript", "-e", 'display notification "%s" with title "%s"' % (text[:200].replace('"', "'"), title.replace('"', "'"))], timeout=5, check=False)
+            subprocess.run(["osascript", "-e", 'display notification "%s" with title "%s"' % (text[:200].replace('\\', '').replace('"', "'"), title.replace('\\', '').replace('"', "'"))], timeout=5, check=False)
         elif os.name == "nt":
-            ps = ("Add-Type -AssemblyName System.Windows.Forms;$n=New-Object System.Windows.Forms.NotifyIcon;$n.Icon=[System.Drawing.SystemIcons]::Information;"
-                  "$n.Visible=$true;$n.ShowBalloonTip(8000,'%s','%s',[System.Windows.Forms.ToolTipIcon]::None);Start-Sleep 9;$n.Dispose()" %
-                  (title.replace("'", "''"), text[:200].replace("'", "''").replace("\n", " ")))
-            subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+            from . import winps
+            winps.spawn(winps.NOTIFY, title=title, text=text[:200].replace("\n", " "))
         else:
             return False
         return True
@@ -399,7 +397,8 @@ def play_wav(path):
         return None
     try:
         if os.name == "nt":
-            subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", "(New-Object Media.SoundPlayer '%s').PlaySync()" % path.replace("'", "''")])
+            from . import winps
+            winps.spawn(winps.PLAY, path=path)
             return "powershell"
         for p in (["afplay"], ["paplay"], ["aplay", "-q"], ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"]):
             if shutil.which(p[0]):

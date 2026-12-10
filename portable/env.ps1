@@ -11,8 +11,22 @@ $env:OPENCLAW_STATE_DIR = Join-Path $Root "data\openclaw"
 if (-not $env:AIO_GATEWAY_PORT) { $env:AIO_GATEWAY_PORT = "18790" }
 if (-not $env:AIO_HUB_PORT) { $env:AIO_HUB_PORT = "8090" }
 $env:OLLAMA_API_KEY = "ollama-local"
-$paths = @("$Root\runtime\ollama", "$Root\runtime\node", "$Root\runtime\openclaw", "$Root\runtime\python", "$App\bin") | Where-Object { Test-Path $_ }
-$env:PATH = (($paths -join ";") + ";" + $env:PATH)
+$pathSep = [IO.Path]::PathSeparator
+$paths = @("runtime\ollama", "runtime\node", "runtime\openclaw", "runtime\python") | ForEach-Object { Join-Path $Root $_ }
+$paths = @($paths + (Join-Path $App "bin")) | Where-Object { Test-Path -LiteralPath $_ }
+$env:PATH = (($paths -join $pathSep) + $pathSep + $env:PATH)
 $script:Py = Join-Path $Root "runtime\python\python.exe"
-if (-not (Test-Path $Py)) { $script:Py = (Get-Command python -ErrorAction SilentlyContinue).Source }
-New-Item -ItemType Directory -Force -Path "$Root\data\logs", "$Root\data\run" | Out-Null
+if (-not (Test-Path -LiteralPath $Py)) {
+  $found = Get-Command python -ErrorAction SilentlyContinue
+  $script:Py = if ($found) { $found.Source } else { $null }
+}
+if (-not $DryRun) { New-Item -ItemType Directory -Force -Path (Join-Path $Root "data\logs"), (Join-Path $Root "data\run") | Out-Null }
+# Process names we expect behind each pid file (a stale pid file may point at an unrelated program that reused the number).
+$script:Expect = @{ hub = @("python", "pythonw"); openclaw = @("cmd", "node"); ollama = @("ollama", "ollama app", "ollama_llama_server") }
+function Get-AioProcess([string]$Name) {
+  $pf = Join-Path $Root "data\run\$Name.pid"
+  if (-not (Test-Path -LiteralPath $pf)) { return $null }
+  $id = (Get-Content -LiteralPath $pf -ErrorAction SilentlyContinue | Select-Object -First 1)
+  if ($id -notmatch '^\d+$') { return $null }
+  Get-Process -Id ([int]$id) -ErrorAction SilentlyContinue
+}

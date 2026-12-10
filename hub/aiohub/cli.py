@@ -186,6 +186,9 @@ def main(argv):
     s.add_argument("what", choices=("quote", "indicators", "backtest"))
     s.add_argument("pair")
     s.add_argument("--strategy", default="ema_cross", choices=("ema_cross", "rsi_reversion", "mtf_trend"))
+    s = sub.add_parser("doctor", help="system check: paths, drive, ports, openssl fallback, runtimes (Windows-aware)")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--brief", action="store_true", help="only warnings and failures")
     sub.add_parser("sessions", help="list chat history")
     sub.add_parser("skills", help="list skills")
     sub.add_parser("setup-openclaw", help="wire an installed OpenClaw to the hub (model + hand-off skills)")
@@ -210,6 +213,18 @@ def main(argv):
             print()
         _print_result(r, a.json)
         return 0 if r.get("via") != "error" else 3
+    if a.cmd == "doctor":
+        from . import doctor
+        chk = doctor.run()
+        if a.json:
+            print(json.dumps({"checks": chk, **doctor.summary(chk)}, indent=2))
+        else:
+            txt = doctor.render(chk, a.brief)
+            if txt:
+                print(txt)
+            elif a.brief:
+                print("System check: all good.")
+        return 1 if doctor.summary(chk)["fail"] else 0
     if a.cmd == "route":
         cfg = config.load_config()
         e, why = router.route(cfg, " ".join(a.task), use_llm="never")

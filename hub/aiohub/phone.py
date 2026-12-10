@@ -6,7 +6,7 @@ It is a second, much smaller server (so the main launcher keeps listening on 127
   * Limited powers: the phone can chat, ask by voice, hear replies, see notifications and your schedule. It can NOT use the shell/tools,
     the browser, the screen helper, the image maker, Full PC access, live trading controls or settings. Scheduled/voice requests from the
     phone run with read-only agents.
-  * HTTPS with a self-signed certificate when `openssl` is available (needed for the phone's microphone button); otherwise plain HTTP on the LAN
+  * HTTPS with a self-signed certificate (openssl when present, otherwise a built-in pure-Python generator; needed for the phone's microphone button)
     and the page uses the phone's own recorder app for voice (file capture), which works without HTTPS.
   * Every request is logged (device, path, IP - never message text) in data/logs/phone.log."""
 import base64, copy, hashlib, ipaddress, json, os, re, secrets, shutil, socket, ssl, subprocess, threading, time
@@ -144,24 +144,46 @@ def cert_files():
 
 
 def ensure_cert(ip):
-    exe = _openssl()
+    """Self-signed cert for the phone page: `openssl` when present, otherwise the pure-Python ECDSA generator (pycert.py).
+    Regenerated when the PC's LAN address changed (the certificate names the address)."""
     d, crt, key = cert_files()
-    if not exe:
-        return None
+    meta = os.path.join(d, "ip.txt")
     if os.path.exists(crt) and os.path.exists(key):
-        return crt, key
-    os.makedirs(d, exist_ok=True)
-    san = f"subjectAltName=IP:{ip},IP:127.0.0.1,DNS:localhost"
-    try:
-        subprocess.run([exe, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt, "-days", "825",
-                        "-subj", "/CN=AIO Hub (JUJUMAN)", "-addext", san], check=True, capture_output=True, timeout=60)
         try:
-            os.chmod(key, 0o600)
+            if open(meta).read().strip() == ip:
+                return crt, key
         except OSError:
             pass
-        return crt, key
-    except Exception:
-        return None
+    os.makedirs(d, exist_ok=True)
+    exe = _openssl()
+    made = False
+    if exe:
+        san = f"subjectAltName=IP:{ip},IP:127.0.0.1,DNS:localhost"
+        try:
+            subprocess.run([exe, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt, "-days", "825",
+                            "-subj", "/CN=AIO Hub (JUJUMAN)", "-addext", san], check=True, capture_output=True, timeout=60)
+            made = True
+        except Exception:
+            made = False
+    if not made:
+        try:
+            from . import pycert
+            ips = tuple(dict.fromkeys([i for i in (ip, "127.0.0.1") if i]))
+            c, k, _ = pycert.make_self_signed(ips=ips)
+            with open(crt, "w") as f:
+                f.write(c)
+            with open(key, "w") as f:
+                f.write(k)
+            made = True
+        except Exception:
+            return None
+    try:
+        os.chmod(key, 0o600)
+        with open(meta, "w") as f:
+            f.write(ip or "")
+    except OSError:
+        pass
+    return crt, key
 
 
 def qr_svg(url):
@@ -176,7 +198,7 @@ def status(cfg=None):
     cfg = cfg or config.load_config()
     pc = cfg.get("phone", {})
     return {"enabled": bool(pc.get("enabled")), "running": bool(_SRV["srv"]), "port": _SRV["port"] or int(pc.get("port", 8091)),
-            "scheme": _SRV["scheme"], "ip": lan_ip(), "devices": devices(), "https_possible": bool(_openssl()),
+            "scheme": _SRV["scheme"], "ip": lan_ip(), "devices": devices(), "https_possible": True,
             "allowed_engines": pc.get("allowed_engines", [])}
 
 

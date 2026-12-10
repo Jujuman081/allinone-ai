@@ -21,12 +21,8 @@ def _out_dir():
 
 
 def _ps_capture(path):
-    ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
-          "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
-          "$bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
-          "$g=[System.Drawing.Graphics]::FromImage($bmp);$g.CopyFromScreen($b.Left,$b.Top,0,0,$bmp.Size);"
-          "$bmp.Save('%s',[System.Drawing.Imaging.ImageFormat]::Png);$g.Dispose();$bmp.Dispose()" % path.replace("'", "''"))
-    subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], check=True, capture_output=True, timeout=30)
+    from . import winps
+    winps.run(winps.CAPTURE, timeout=30, path=path, format="png")
 
 
 def backends():

@@ -185,6 +185,10 @@ class H(BaseHTTPRequestHandler):
                 return self._send(501, {"error": str(e)})
         if path == "/api/downloads":
             return self._send(200, downloads.snapshot())
+        if path == "/api/doctor":
+            from . import doctor
+            chk = doctor.run(config.load_config())
+            return self._send(200, {"checks": chk, **doctor.summary(chk)})
         if path == "/api/addons":
             from . import addons
             cfg = config.load_config()
