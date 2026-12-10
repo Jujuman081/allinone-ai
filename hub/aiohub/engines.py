@@ -798,13 +798,14 @@ def _run_step(cfg, eng, step_task, session, req, req_mode, source, ctx_text):
 def run_team(cfg, task, session, skill=None, req=None):
     req = req or {}
     allowed = [e for e in router.enabled_engines(cfg) if e != "team"]
-    steps = req.get("steps") or team.plan(cfg, task, allowed) or (team.llm_plan(cfg, task, allowed) if req.get("explicit_team") else [])
+    steps = req.get("steps") or team.plan(cfg, task, allowed) or (team.llm_plan(cfg, task, allowed) if (req.get("explicit_team") or cfg.get("team", {}).get("planner") == "model") else [])
     if len(steps) < 2 and not any(s["engine"] == "voice" for s in steps):
         r = run_brain(cfg, task, session, skill, req)
         r["notes"] = ["team: one agent was enough"]
         return r
     summary = " → ".join(s["engine"] for s in steps)
-    activity.emit("plan", engine="team", step=0, text="plan: " + summary + " | " + " | ".join(f"{s['engine']}: {s['task'][:60]}" for s in steps))
+    activity.emit("plan", engine="team", step=0, text="plan: " + summary + " | " + " | ".join(f"{s['engine']}: {s['task'][:60]}" for s in steps),
+                  planner=req.get("planner", "rules"))
     on_notice, saved_tok = getattr(llm.RUN, "on_notice", None), getattr(llm.RUN, "on_token", None)
     req_mode, source = req.get("req_mode", "auto"), req.get("source", "text")
     chain, ctx, sources, images, work_steps, prev = [], [], [], [], [], None
@@ -813,59 +814,113 @@ def run_team(cfg, task, session, skill=None, req=None):
     todo = [s for s in steps if s["engine"] != "voice"]
     llm.RUN.on_token = None                                            # only the reviewer's answer streams to the chat
     try:
-        i = 0
-        while i < len(todo):
-            stage = team.STAGE.get(todo[i]["engine"], 1)
-            group = [todo[i]]
-            while i + len(group) < len(todo) and len(group) < _team_cap(cfg) and team.STAGE.get(todo[i + len(group)]["engine"], 1) == stage:
-                group.append(todo[i + len(group)])                      # independent steps of the same stage may run side by side
-            i += len(group)
+        team.ensure_deps(todo)
+        total, results, order = len(todo), {}, {s_["id"]: k for k, s_ in enumerate(todo)}
+        cap = team.effective_cap(cfg, _team_cap(cfg))
+        activity.emit("team_plan", total=total, cap=cap, steps=[{"id": s_["id"], "engine": s_["engine"], "task": s_["task"][:80], "after": s_["after"]} for s_ in todo])
+        for s_ in todo:
+            activity.emit("team_step", id=s_["id"], engine=s_["engine"], state="queued")
+        keep = {k: getattr(llm.RUN, k, None) for k in ("mode", "allow_escalate", "memory", "on_notice", "source")}
+        stopped = []
+        cv = threading.Condition()
+        started = {}
+        T0 = time.time()
 
-            def one(st, n):
-                eng, stask = st["engine"], st["task"] or task
-                if eng == "forex":
-                    from . import forex
-                    pair = forex.find_pair(task)
-                    if pair and not forex.find_pair(stask):
-                        stask += f" ({pair})"
-                if prev and prev != eng:
-                    activity.emit("handoff", **{"from": prev, "to": eng, "task": stask[:200]})
-                activity.emit("step", engine="team", step=n, tool=eng)
-                if on_notice:
-                    on_notice(f"Step {n}/{len(steps)}: {eng}…")
-                return eng, stask, _run_step(cfg, eng, stask, session, dict(req), req_mode, source, "\n".join(ctx))
+        def ctx_for(st):
+            return "\n".join(f"[{results[d][0]}] {results[d][2].get('text', '')[:1500]}" for d in st["after"] if d in results)
 
-            if len(group) == 1:
-                outs = [one(group[0], len(chain) + 1)]
-            else:
-                outs, ths = [None] * len(group), []
-                keep = {k: getattr(llm.RUN, k, None) for k in ("mode", "allow_escalate", "memory", "on_notice", "source")}
+        def one(st, n):
+            eng, stask = st["engine"], st["task"] or task
+            if eng == "forex":
+                from . import forex
+                pair = forex.find_pair(task)
+                if pair and not forex.find_pair(stask):
+                    stask += f" ({pair})"
+            if st["after"]:
+                src = results[st["after"][-1]][0] if st["after"][-1] in results else prev
+                if src and src != eng:
+                    activity.emit("handoff", **{"from": src, "to": eng, "task": stask[:200]})
+            activity.emit("step", engine="team", step=n, tool=eng)
+            activity.emit("team_step", id=st["id"], engine=eng, state="running", n=n, total=total)
+            if on_notice:
+                on_notice(f"Step {n}/{total}: {eng}…")
+            started[st["id"]] = time.time() - T0
+            return eng, stask, _run_step(cfg, eng, stask, session, dict(req), req_mode, source, ctx_for(st))
 
-                def w(k, st, n):
-                    for a, b in keep.items():
-                        setattr(llm.RUN, a, b)
+        def finish(st, out):
+            eng, stask, (r, ok, secs) = out
+            results[st["id"]] = (eng, stask, r, ok, secs)
+            activity.emit("team_step", id=st["id"], engine=eng, state="done" if ok else "failed", seconds=secs)
+            activity.emit("tool_result", name="team_" + eng, output=activity.trim(r.get("text", ""), 500))
+
+        pending = list(todo)
+        running = {}                                                    # id -> thread
+        while pending or running:
+            if stopped:
+                break
+            heavy_busy = any(next(x for x in todo if x["id"] == i_)["engine"] in team.HEAVY for i_ in running)
+            ready = [st for st in pending if all(d in results for d in st["after"])]
+            launched = False
+            for st in ready:
+                if len(running) >= cap:
+                    break
+                if st["engine"] in team.HEAVY and heavy_busy:           # one big model at a time: RAM
+                    continue
+                pending.remove(st)
+                n = len(results) + len(running) + 1
+                if cap == 1:
+                    finish(st, one(st, n))
+                    launched = True
+                    break
+                heavy_busy = heavy_busy or st["engine"] in team.HEAVY
+                outbox = {}
+
+                def w(st=st, n=n, outbox=outbox):
+                    for a_, b_ in keep.items():
+                        setattr(llm.RUN, a_, b_)
                     llm.RUN.on_token = None
                     try:
-                        outs[k] = one(st, n)
+                        outbox["o"] = one(st, n)
                     except activity.Stopped:
-                        outs[k] = (st["engine"], st["task"], ({"text": "(stopped)", "via": "error"}, False, 0))
-                for k, st in enumerate(group):
-                    th = threading.Thread(target=w, args=(k, st, len(chain) + 1 + k), daemon=True)
-                    th.start()
-                    ths.append(th)
-                for th in ths:
-                    th.join()
-            for eng, stask, (r, ok, secs) in outs:
-                if eng == "translator" and ok and r.get("translation"):
-                    last_tr = r
-                activity.emit("tool_result", name="team_" + eng, output=activity.trim(r.get("text", ""), 500))
-                ctx.append(f"[{eng}] {r.get('text', '')[:1500]}")
-                sources += r.get("sources", []) or []
-                images += r.get("images_out", []) or []
-                work_steps.extend(r.get("steps", []) or [])
-                chain.append({"engine": eng, "task": stask[:200], "seconds": secs, "via": r.get("via"), "model": r.get("model"), "ok": ok,
-                              "mode": getattr(llm.RUN, "mode", "")})
-                prev = eng
+                        stopped.append(1)
+                        outbox["o"] = (st["engine"], st["task"], ({"text": "(stopped)", "via": "error"}, False, 0))
+                    except Exception as e:
+                        outbox["o"] = (st["engine"], st["task"], ({"text": f"(this step failed: {type(e).__name__}: {str(e)[:160]})", "via": "error"}, False, 0))
+                    with cv:
+                        cv.notify_all()
+                th = threading.Thread(target=w, daemon=True, name="aio-team-step")
+                running[st["id"]] = (th, outbox, st)
+                th.start()
+                launched = True
+            if cap == 1:
+                if not launched and pending and not running:            # unreachable dependency: run it anyway, with what we have
+                    st = pending.pop(0)
+                    finish(st, one(st, len(results) + 1))
+                continue
+            with cv:
+                done_ids = [i_ for i_, (th_, ob_, st_) in running.items() if "o" in ob_]
+                if not done_ids and running:
+                    cv.wait(timeout=0.5)
+            for i_ in [i_ for i_, (th_, ob_, st_) in running.items() if "o" in ob_]:
+                th_, ob_, st_ = running.pop(i_)
+                finish(st_, ob_["o"])
+            if not running and pending and not any(all(d in results for d in st["after"]) for st in pending):
+                st = pending.pop(0)                                     # a plan whose dependencies can never finish: run it anyway
+                finish(st, one(st, len(results) + 1))
+        if stopped:
+            raise activity.Stopped()
+        for sid in sorted(results, key=lambda k: order[k]):             # chain in plan order, whatever finished first
+            eng, stask, r, ok, secs = results[sid]
+            if eng == "translator" and ok and r.get("translation"):
+                last_tr = r
+            ctx.append(f"[{eng}] {r.get('text', '')[:1500]}")
+            sources += r.get("sources", []) or []
+            images += r.get("images_out", []) or []
+            work_steps.extend(r.get("steps", []) or [])
+            chain.append({"engine": eng, "task": stask[:200], "seconds": secs, "via": r.get("via"), "model": r.get("model"), "ok": ok,
+                          "mode": getattr(llm.RUN, "mode", ""), "id": sid, "after": next(x for x in todo if x["id"] == sid)["after"],
+                          "start_s": round(started.get(sid, 0), 1)})
+            prev = eng
         # ---- reviewer: one pass that writes the final answer from the step results
         llm.RUN.context = ""
         if last_tr is not None and todo and todo[-1]["engine"] == "translator":       # a translation must come through word for word
@@ -1077,9 +1132,13 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                 else:
                     engine, why = router.route(cfg, task, has_image=bool(images))
                     plan_steps = team.should_plan(cfg, task, allowed_now, bool(images)) if not skill and engine not in ("scheduler",) else []
+                    if not plan_steps and not skill and engine not in ("scheduler", "guard", "team") and team.wants_model_plan(cfg, task, allowed_now):
+                        plan_steps = team.llm_plan(cfg, task, [e_ for e_ in allowed_now if e_ != "team"])
+                        plan_steps = plan_steps if len(plan_steps) >= 2 else []
+                        req["planner"] = "model"
                     if plan_steps:
                         req["steps"] = plan_steps
-                        engine, why = "team", "planner: " + " → ".join(s_["engine"] for s_ in plan_steps)
+                        engine, why = "team", ("model planner: " if req.get("planner") == "model" else "planner: ") + " → ".join(s_["engine"] for s_ in plan_steps)
                     elif cfg.get("team", {}).get("auto", True) and team.VOICE_OUT.search(task) and "voice" in allowed_now and engine not in ("voice", "image", "guard", "team", "scheduler") and len(task) > 12:
                         req["steps"] = [{"engine": engine, "task": task}, {"engine": "voice", "task": ""}]
                         engine, why = "team", f"{engine} → voice (answer by voice)"

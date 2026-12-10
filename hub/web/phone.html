@@ -142,7 +142,7 @@ async function syncSession(force){if(!CTL||!SID)return;try{const s=await api("/m
 $("sessel").onchange=()=>openSession($("sessel").value);$("newses").onclick=()=>{$("sessel").value="";openSession("")};
 async function loadInbox(mark){const rows=await api("/m/api/inbox?since=0");$("inbox").innerHTML=rows.slice().reverse().map(r=>'<div class="card"><b>'+esc(r.title)+'</b><br>'+esc(r.text)+(r.audio?'<audio controls data-a="'+esc(r.audio)+'"></audio>':'')+'<br><small>'+new Date(r.t*1000).toLocaleString()+'</small></div>').join("")||'<p class="mut">No alerts yet.</p>';await media($("inbox"));if(mark&&rows.length){since=rows[rows.length-1].t;$("badge").textContent=""}}
 async function poll(){try{const rows=await api("/m/api/inbox?since="+since);if(rows.length){if(since)$("badge").textContent="●";if(navigator.vibrate)navigator.vibrate(200);since=rows[rows.length-1].t}}catch(e){}}
-async function loadSched(){const js=await api("/m/api/schedules");$("sched").innerHTML=js.map(j=>'<div><b>'+(j.kind==="reminder"?"🔔 ":"⚙ ")+esc(j.name)+'</b> <small>'+esc(j.when)+(j.enabled&&j.next?" · next "+esc(j.next):" · paused")+'</small></div>').join("")||'<p class="mut">Nothing scheduled.</p>'}
+async function loadSched(){const js=await api("/m/api/schedules");$("sched").innerHTML=js.map(j=>'<div><b>'+(j.kind==="reminder"?"🔔 ":j.kind==="watch"?"👁 ":"⚙ ")+esc(j.name)+'</b> <small>'+esc(j.when)+(j.enabled&&j.next?" · next "+esc(j.next):" · paused")+'</small></div>').join("")||'<p class="mut">Nothing scheduled.</p>'}
 $("unpair").onclick=async()=>{if(confirm("Unpair this phone?")){try{await api("/m/api/unpair",{})}catch(e){}unpaired()}};
 /* ---------- approvals (destructive tools, live trades) */
 const SHOWN=new Set();
@@ -169,7 +169,7 @@ function evHtml(e){const k=e.kind;let t="",b="";
  else if(k==="step"){t="Step "+(e.step||"")+" · "+(e.engine||"")+" → "+(e.tool||"")}else if(k==="plan"){t=e.text||"planning"}
  else if(k==="tool"||k==="tool_call"){t="Tool: "+(e.name||"");b=e.args||""}else if(k==="tool_result"){t="Result: "+(e.name||"");b=e.output||""}
  else if(k==="handoff"){t=(e.from||"")+" → "+(e.to||"");b=e.task||""}else if(k==="browser_page"){t="Page: "+(e.title||e.url||"")}else if(k==="browser_action"){t="Browser: "+(e.action||"");b=e.args||""}
- else if(k==="stdout"){t="";b=e.line||""}else if(k==="file"){t="File "+(e.op||"")+": "+(e.path||"")}else if(k==="control"){t="Control: "+(e.action||"")}
+ else if(k==="team_plan"){t="Team plan: "+(e.total||"")+" steps, up to "+(e.cap||1)+" at once"}else if(k==="team_step"){if(e.state==="queued")return null;t="Step "+(e.id||"")+" · "+(e.engine||"")+" "+(e.state||"")+(e.seconds!=null?" ("+e.seconds+"s)":"")}else if(k==="stdout"){t="";b=e.line||""}else if(k==="file"){t="File "+(e.op||"")+": "+(e.path||"")}else if(k==="control"){t="Control: "+(e.action||"")}
  else if(k==="notice"){t=e.text||""}else if(k==="forex"){t="Forex: "+(e.event||"");b=JSON.stringify(e).slice(0,300)}else if(k==="route"){t="Route → "+(e.engine||"")+(e.mode?" ("+e.mode+")":"")}else if(k==="approval"){t="Approval requested: "+(e.tool||"")}else{return null}
  return '<div class="ev '+esc(k)+'"><span class="k">'+esc(k.replace("_"," "))+'</span> '+esc(t)+(b?'<pre>'+esc(b)+'</pre>':'')+'</div>'}
 function onEvent(e){lastSeq=Math.max(lastSeq,e.seq||0);

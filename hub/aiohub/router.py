@@ -47,6 +47,8 @@ RULES = {
                   (r"\b(every|each)\s+(day|morning|afternoon|evening|night|weekday|weekdays|weekend|hour|\d+\s*(minutes?|mins?|hours?)|(mon|tues?|wednes|thurs?|fri|satur|sun)day)\b", 4),
                   (r"\bin\s+\d+\s*(minutes?|mins?|hours?|days?)\b.{0,40}\b(tell|remind|notify|ping|alert|check|send|read)\b", 4),
                   (r"\b(tell|ping|notify|alert) me (at|in \d|every|tomorrow)\b", 3),
+                  (r"\b(alert|notify|tell|warn|ping|let|inform) me( know)?,? (when|if|once|as soon as|the moment)\b.{0,80}\b(above|below|over|under|reach(es)?|hits?|crosses?|rsi|drops?|falls?|rises?|moves?|says?|changes?)\b", 9),
+                  (r"\bwatch\b.{0,120}\b(and|then) (alert|notify|tell|ping|let) me\b", 9), (r"\b(price|rsi) alert\b", 9),
                   (r"\b(list|show|cancel|delete|pause|resume|clear)\b.{0,25}\b(my )?(reminders?|schedules?|scheduled|automations?)\b", 5),
                   (r"\b(daily|hourly|weekly|monthly)\b.{0,30}\b(digest|summary|report|reminder|check|briefing|news|alert)\b", 3), (r"\bautomate\b", 2)],
     "translator": [(r"\btranslate\b", 4), (r"\btranslat(ion|ing|or)s?\b", 2),

@@ -1,7 +1,7 @@
 """Voice agent backend: offline speech-to-text (faster-whisper, CPU int8) and offline text-to-speech (Piper).
 Models/binaries live under AIO_ROOT (models/whisper, models/piper, runtime/piper, runtime/pylibs) so the drive is portable.
 The whisper model is loaded on first use and freed after `idle` seconds."""
-import io, os, re, subprocess, sys, threading, time, wave
+import io, json, os, re, subprocess, sys, threading, time, wave
 from . import config
 
 EXE = ".exe" if os.name == "nt" else ""
@@ -134,8 +134,99 @@ def _clean_for_speech(text):
     return re.sub(r"\s+", " ", text).strip()
 
 
+class _PiperProc:
+    """One long-lived Piper process per (voice, speed): the model is loaded once, then every sentence takes ~0.1 s instead of ~0.4 s.
+    Reaped after 3 idle minutes (frees ~100 MB). Any failure falls back to the one-shot call."""
+    LOCK = threading.Lock()
+    PROCS = {}
+
+    def __init__(self, exe, model, speed):
+        self.out = os.path.join(config.data_dir("outputs"), "tts-stream-%d" % os.getpid())
+        os.makedirs(self.out, exist_ok=True)
+        self.proc = subprocess.Popen([exe, "--model", model, "--length_scale", str(round(1.0 / speed, 3)), "--output_dir", self.out, "--json-input"],
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=os.path.dirname(exe))
+        self.last = time.time()
+        self.lock = threading.Lock()
+
+    def say(self, text, timeout=60):
+        with self.lock:
+            self.last = time.time()
+            if self.proc.poll() is not None:
+                raise RuntimeError("piper exited")
+            self.proc.stdin.write((json.dumps({"text": text}) + "\n").encode("utf-8"))
+            self.proc.stdin.flush()
+            box = {}
+            th = threading.Thread(target=lambda: box.update(line=self.proc.stdout.readline()), daemon=True)
+            th.start()
+            th.join(timeout)
+            path = (box.get("line") or b"").decode("utf-8", "replace").strip()
+            if not path or not os.path.isfile(path):
+                self.proc.kill()
+                raise RuntimeError("piper gave no audio")
+            with open(path, "rb") as f:
+                data = f.read()
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            self.last = time.time()
+            return data
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+            self.proc.kill()
+        except Exception:
+            pass
+
+
+def _persistent(exe, model, speed):
+    key = (exe, model, speed)
+    with _PiperProc.LOCK:
+        p = _PiperProc.PROCS.get(key)
+        if p is None or p.proc.poll() is not None:
+            for k, old in list(_PiperProc.PROCS.items()):
+                old.close()
+                _PiperProc.PROCS.pop(k, None)
+            p = _PiperProc.PROCS[key] = _PiperProc(exe, model, speed)
+            threading.Thread(target=_reap, args=(key,), daemon=True, name="aio-piper-reaper").start()
+        return p
+
+
+def _reap(key):
+    while True:
+        time.sleep(30)
+        with _PiperProc.LOCK:
+            p = _PiperProc.PROCS.get(key)
+            if p is None or p.proc.poll() is not None:
+                _PiperProc.PROCS.pop(key, None)
+                return
+            if time.time() - p.last > 180:
+                p.close()
+                _PiperProc.PROCS.pop(key, None)
+                return
+
+
+def stop_piper():
+    with _PiperProc.LOCK:
+        for p in _PiperProc.PROCS.values():
+            p.close()
+        _PiperProc.PROCS.clear()
+
+
+def stream_sentences(cfg, text, voice=None, limit=900):
+    """Yield (index, sentence, wav_bytes) one sentence at a time, so playback can start after the FIRST sentence is ready."""
+    text = _clean_for_speech(text)[:limit * 2]
+    for i, snt in enumerate(split_sentences(text)):
+        snt = snt.strip()
+        if len(snt) < 2:
+            continue
+        yield i, snt, synthesize(cfg, snt, voice)
+
+
 def synthesize(cfg, text, voice=None):
-    """Return WAV bytes. Raises VoiceUnavailable when Piper or the voice file is missing."""
+    """Return WAV bytes. Raises VoiceUnavailable when Piper or the voice file is missing.
+    Uses a persistent Piper process (fast per sentence) and falls back to a one-shot process."""
     if not tts_available(cfg):
         raise VoiceUnavailable("text-to-speech not installed (add-on 'voice'): needs runtime/piper + models/piper voice")
     text = _clean_for_speech(text)[:1500]
@@ -145,6 +236,13 @@ def synthesize(cfg, text, voice=None):
     if not os.path.exists(model):
         raise VoiceUnavailable(f"voice {voice} is not installed (see Downloads)")
     speed = float(cfg["engines"]["voice"].get("speed", 1.0)) or 1.0
+    if cfg["engines"]["voice"].get("persistent_tts", True):
+        try:
+            data = _persistent(exe, model, speed).say(text)
+            if len(data) > 100:
+                return data
+        except Exception:
+            pass
     p = subprocess.run([exe, "--model", model, "--length_scale", str(round(1.0 / speed, 3)), "--output_file", "-"],
                        input=text.encode("utf-8"), capture_output=True, cwd=os.path.dirname(exe), timeout=120)
     if p.returncode != 0 or len(p.stdout) < 100:

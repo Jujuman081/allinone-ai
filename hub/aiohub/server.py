@@ -144,7 +144,8 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/memory/export":
             return self._send(200, memory.export())
         if path == "/api/docs":
-            return self._send(200, docs.listing())
+            from . import docwatch
+            return self._send(200, {**docs.listing(), "watch": docwatch.status()})
         if path.startswith("/api/output/"):
             _, _, _, kind, name = path.split("/", 4) if path.count("/") == 4 else (None,) * 5
             if kind not in ("images", "audio") or not name or not SAFE_NAME.match(name):
@@ -416,8 +417,12 @@ class H(BaseHTTPRequestHandler):
             act = b.get("action", "add")
             if act == "add":
                 try:
-                    j, note = scheduler.add(cfg, b.get("text", ""))
-                except scheduler.ScheduleError as e:
+                    from . import triggers
+                    if triggers.is_trigger(b.get("text", "")):
+                        j, note = scheduler.add_watch(cfg, b.get("text", "")), ""
+                    else:
+                        j, note = scheduler.add(cfg, b.get("text", ""))
+                except (scheduler.ScheduleError, triggers.TriggerError) as e:
                     return self._send(400, {"error": str(e)})
                 return self._send(200, {"job": scheduler.job_view(j), "note": note})
             if act == "delete":
@@ -510,6 +515,22 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, voice.synthesize(cfg, b.get("text", "")), "audio/wav")
             except voice.VoiceUnavailable as e:
                 return self._send(501, {"error": str(e)})
+        if path == "/api/tts/stream":                       # sentence by sentence: [4-byte length][wav] frames as each sentence is ready
+            if not config.addon_enabled(cfg, "voice"):
+                return self._send(400, {"error": "voice add-on not installed"})
+            if not voice.tts_available(cfg):
+                return self._send(501, {"error": "text-to-speech not installed"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                for i, snt, wav in voice.stream_sentences(cfg, b.get("text", "")):
+                    self.wfile.write(len(wav).to_bytes(4, "big") + wav)
+                    self.wfile.flush()
+            except (OSError, voice.VoiceUnavailable, ValueError):
+                pass
+            return
         if path == "/api/wake/selftest":                    # speaks the name with Piper and runs it through the detector
             from . import wake
             name = wake.clean_name(b.get("name") or cfg["wake"]["name"])
@@ -521,6 +542,25 @@ class H(BaseHTTPRequestHandler):
             data = base64.b64decode((b.get("data") or "").split(",", 1)[-1])
             with _LOCK:
                 return self._send(200, docs.add_bytes(cfg, name, data))
+        if path == "/api/docs/watch":
+            from . import docwatch
+            wc = cfg.setdefault("docwatch", {})
+            if "enabled" in b:
+                wc["enabled"] = bool(b["enabled"])
+            if b.get("add"):
+                f = os.path.abspath(os.path.expanduser(str(b["add"])))
+                if not os.path.isdir(f):
+                    return self._send(400, {"error": "not a folder: " + f})
+                wc["folders"] = list(dict.fromkeys(wc.get("folders", []) + [f]))[:20]
+            if b.get("remove"):
+                wc["folders"] = [x for x in wc.get("folders", []) if x != b["remove"]]
+            if b.get("scan_now"):
+                config.save_config(cfg)
+                res = docwatch.scan(cfg)
+                docwatch._STATE["last"] = {"t": time.time(), **res}
+                return self._send(200, {"scan": res, **docwatch.status()})
+            config.save_config(cfg)
+            return self._send(200, docwatch.status())
         if path == "/api/docs/folder":
             n = docs.start_folder_job(cfg, b.get("path", ""))
             return self._send(200, {"started": n})
@@ -703,6 +743,8 @@ def serve(port=None, open_browser=False):
     print(f"AIO Hub {__version__} on {url}  (root: {config.root()})", flush=True)
     downloads.load()
     scheduler.start(_LOCK)
+    from . import docwatch
+    docwatch.start()
     try:
         cfg0 = config.load_config()
         if cfg0.get("phone", {}).get("enabled"):

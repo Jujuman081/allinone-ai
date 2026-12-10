@@ -36,8 +36,10 @@ DEFAULTS = {
                  "deep_prefers_api": True, "voice_default": "light", "notice": "Let me think about that."},
     "memory": {"enabled": True, "auto_extract": True, "embeddings": "auto", "max_context": 4, "max_items": 500},
     "skills": {"learn": True, "reuse": True},
-    "team": {"auto": True, "max_parallel": "auto"},
+    "team": {"auto": True, "max_parallel": "auto", "planner": "auto"},
     # automations run unattended, so only read-only agents are allowed (no shell/tools, browser, screen or image maker)
+    # documents folder watcher: OFF by default; keeps the document index in step with these folders
+    "docwatch": {"enabled": False, "folders": [], "interval_s": 30, "recursive": True, "remove_deleted": True, "notify": True},
     "scheduler": {"enabled": True, "os_notify": True, "play_on_server": True, "grace_s": 300, "max_jobs": 50,
                   "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "team", "voice", "coding"]},
     # phone companion: OFF by default, LAN only, QR + token pairing; the phone gets read-only agents and never Full PC access

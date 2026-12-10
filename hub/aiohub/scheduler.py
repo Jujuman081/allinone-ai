@@ -216,6 +216,8 @@ def parse(text, now=None):
 def next_run(spec, after=None):
     after = after or dt.datetime.now()
     ty = spec["type"]
+    if ty == "watch":
+        return after + dt.timedelta(seconds=int(spec.get("poll_s", 300)))
     if ty == "once":
         at = dt.datetime.fromisoformat(spec["at"])
         return at if at > after else None
@@ -239,6 +241,10 @@ def next_run(spec, after=None):
 
 def describe(spec):
     ty = spec["type"]
+    if ty == "watch":
+        from . import triggers
+        p = spec.get("poll_s", 300)
+        return "watching: " + triggers.describe_cond(spec["cond"]) + f" (checks every {p // 60} min" + (", keeps alerting" if spec.get("repeat") else ", then switches off") + ")"
     if ty == "once":
         return "once, " + dt.datetime.fromisoformat(spec["at"]).strftime("%a %d %b %H:%M")
     if ty == "interval":
@@ -254,6 +260,23 @@ def describe(spec):
 
 
 # ------------------------------------------------------------------ jobs
+def add_watch(cfg, text, source="text"):
+    from . import triggers
+    p = triggers.parse(text)
+    jobs = load_jobs()
+    if len([j for j in jobs if j.get("enabled")]) >= int(cfg.get("scheduler", {}).get("max_jobs", 50)):
+        raise ScheduleError("Too many scheduled jobs; delete some first.")
+    if len([j for j in jobs if j.get("enabled") and j["kind"] == "watch"]) >= int(cfg.get("scheduler", {}).get("max_watches", 20)):
+        raise ScheduleError("That's a lot of watches already; delete a few first.")
+    spec = {"type": "watch", "cond": p["cond"], "poll_s": p["poll_s"], "repeat": p["repeat"], "cooldown_s": p["cooldown_s"]}
+    j = {"id": "j" + str(int(time.time() * 1000))[-9:], "name": p["name"], "task": text[:300], "kind": "watch", "spec": spec, "deliver": p["deliver"],
+         "enabled": True, "created": time.time(), "next_run": time.time() + 5, "last_run": None, "last_status": "", "last_text": "", "runs": 0, "source": source, "state": {}}
+    with _LOCK:
+        jobs.append(j)
+        save_jobs(jobs)
+    return j
+
+
 def add(cfg, text, now=None, source="text"):
     p = parse(text, now)
     nxt = next_run(p["spec"], now)
@@ -321,7 +344,7 @@ def list_text(jobs=None):
     out = ["Your scheduled jobs:"]
     for i, j in enumerate(jobs, 1):
         v = job_view(j)
-        out.append(f"{i}. {'⏸ ' if not j['enabled'] else ''}{'🔔' if j['kind'] == 'reminder' else '⚙'} {j['name']}: {v['when']}"
+        out.append(f"{i}. {'⏸ ' if not j['enabled'] else ''}{'🔔' if j['kind'] == 'reminder' else '👁' if j['kind'] == 'watch' else '⚙'} {j['name']}: {v['when']}"
                    + (f" (next {v['next']})" if j["enabled"] and v["next"] else "") + (" +voice" if "voice" in j["deliver"] else ""))
     return "\n".join(out)
 
@@ -348,6 +371,16 @@ def handle_chat(cfg, text, source="text"):
             return f"{word} \"{j['name']}\"." if j else "Which one? " + list_text()
     if MANAGE.search(text) and not re.search(r"\b(every|at \d|in \d+|tomorrow|remind me to)\b", text, re.I):
         return list_text()
+    from . import triggers
+    if triggers.is_trigger(text):
+        try:
+            j = add_watch(cfg, text, source)
+        except (ScheduleError, triggers.TriggerError) as e:
+            return str(e)
+        v = job_view(j)
+        return (f"Watching: {j['name']}. I check every {j['spec']['poll_s'] // 60} min and notify you" + (" (with voice)" if "voice" in j["deliver"] else "") +
+                (" every time it happens (at most once an hour)." if j["spec"]["repeat"] else " the first time it happens, then switch off.") +
+                "\nIt only alerts you, it never trades. Say \"list my reminders\" to see it or \"cancel the " + j["name"].split()[0] + " watch\" to remove it.")
     try:
         j, note = add(cfg, text, source=source)
     except ScheduleError as e:
@@ -455,7 +488,7 @@ def deliver(cfg, job, text):
                 notes.append("played on this PC via " + str(play_wav(os.path.join(d, audio))))
         except Exception as e:
             notes.append(f"voice unavailable ({type(e).__name__}); notification only")
-    title = ("🔔 " if job["kind"] == "reminder" else "⏰ ") + job["name"]
+    title = ("🔔 " if job["kind"] == "reminder" else "👁 " if job["kind"] == "watch" else "⏰ ") + job["name"]
     row = push_inbox(title, text, audio, job["id"])
     if sc.get("os_notify", True):
         os_notify(title, text)
@@ -466,6 +499,8 @@ def deliver(cfg, job, text):
 def run_job(cfg, job, lock=None, now=None):
     """Execute one job now and deliver the result. Returns the inbox row."""
     from . import engines
+    if job["kind"] == "watch":
+        return _run_watch(cfg, job, now)
     if job["kind"] == "reminder":
         text, status = job["task"], "ok"
     else:
@@ -495,6 +530,30 @@ def run_job(cfg, job, lock=None, now=None):
     return row
 
 
+def _run_watch(cfg, job, now=None):
+    from . import triggers
+    text, status, reading, state, disable = triggers.check(cfg, job)
+    row = None
+    if text:
+        row = deliver(cfg, job, text)
+        try:
+            from . import webpush
+            webpush.notify_all("👁 " + job["name"], text[:140], {"tag": "watch"})
+        except Exception:
+            pass
+    with _LOCK:
+        jobs = load_jobs()
+        for j in jobs:
+            if j["id"] == job["id"]:
+                j.update(last_run=time.time(), last_status=status, last_text=(text or reading or "")[:300], state=state, runs=j.get("runs", 0) + (1 if text else 0))
+                n = next_run(j["spec"], now)
+                j["next_run"] = n.timestamp() if n else None
+                if disable:
+                    j["enabled"] = False
+        save_jobs(jobs)
+    return row
+
+
 def tick(cfg, lock=None, now=None):
     """Run what is due. Missed runs (the hub was off) are skipped, not replayed in bulk; a one-off that was missed is announced."""
     now_ts = (now or dt.datetime.now()).timestamp()
@@ -503,7 +562,7 @@ def tick(cfg, lock=None, now=None):
     for j in load_jobs():
         if not j.get("enabled") or not j.get("next_run") or j["next_run"] > now_ts:
             continue
-        if now_ts - j["next_run"] > grace:
+        if now_ts - j["next_run"] > grace and j["kind"] != "watch":
             with _LOCK:
                 jobs = load_jobs()
                 for x in jobs:

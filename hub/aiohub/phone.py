@@ -422,7 +422,7 @@ PWA_FILES = {"/m/manifest.webmanifest": ("manifest.webmanifest", "application/ma
              "/m/icon-192.png": ("icon-192.png", "image/png"), "/m/icon-512.png": ("icon-512.png", "image/png"),
              "/m/icon-maskable.png": ("icon-maskable.png", "image/png")}
 WATCH_KINDS = {"run_start", "run_end", "step", "tool_call", "tool_result", "handoff", "file", "control", "notice", "stdout", "plan", "route",
-               "browser_page", "browser_action", "forex", "approval", "frame", "shot", "tool", "memory"}
+               "browser_page", "browser_action", "forex", "approval", "frame", "shot", "tool", "memory", "team_plan", "team_step"}
 
 
 def _rate_ok(key, limit, window=60.0):
