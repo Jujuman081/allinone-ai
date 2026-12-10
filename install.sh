@@ -11,7 +11,7 @@
 #   --modules a,b,c         install only these modules (+ their dependencies); core is always installed
 #   --all                   install every built-in module (includes heavy ones: faceswap, android-apk)
 #   --list-modules          show available modules and exit
-#   --model 8b|14b|32b|70b|TAG  force a local tier or a raw Ollama tag (e.g. qwen3:4b)
+#   --model 8b|14b|32b|70b|TAG  force a local tier or a raw Ollama tag (e.g. qwen3:4b-instruct)
 #   --auto                  RAM-adaptive model pick (default when -y and no --model); never auto-picks 70B
 #   --engine llamacpp|airllm  inference engine (default: llamacpp = Ollama/llama.cpp, best for low-spec)
 #   --backend local|api     local engine (default) or hosted OpenAI-compatible API
@@ -36,7 +36,7 @@
 # Engines:
 #   llamacpp (DEFAULT) = Ollama wrapping llama.cpp — best for low-spec / quantized GGUF / partial GPU offload
 #   airllm   (OPTIONAL) = HuggingFace layer streaming — for 70B on low RAM; VERY slow (tens of sec/token)
-# Auto also falls back to qwen3:4b / qwen3:1.7b on very small machines (never auto-selects 70B).
+# Auto also falls back to qwen3:4b-instruct / qwen3:1.7b on very small machines (never auto-selects 70B).
 set -euo pipefail
 
 export AIO_REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -135,7 +135,7 @@ apply_tier() { # arg: 8b|14b|32b|4b|1.7b|auto|raw-tag
     70b|70B)
       MODEL="llama3.3:70b-instruct-q4_K_M"; DEF_CTX=8192; TIER=70b; TIER_RAM=40; TIER_DISK="~40–43 GB"; TIER_NOTE="needs ~40+ GiB RAM for llama.cpp Q4; on low RAM use --engine airllm (very slow). NOT for 16 GB / GTX 1050";;
     4b|4B)
-      MODEL="qwen3:4b"; DEF_CTX=8192; TIER=4b; TIER_RAM=4; TIER_DISK="~2.5 GB"; TIER_NOTE="small-machine fallback";;
+      MODEL="qwen3:4b-instruct"; DEF_CTX=8192; TIER=4b; TIER_RAM=4; TIER_DISK="~2.5 GB"; TIER_NOTE="small-machine fallback";;
     1.7b|1.7B)
       MODEL="qwen3:1.7b"; DEF_CTX=8192; TIER=1.7b; TIER_RAM=2; TIER_DISK="~1.2 GB"; TIER_NOTE="tiny fallback";;
     auto)

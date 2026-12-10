@@ -7,7 +7,8 @@
   Portable (USB drive or any folder; everything - runtime, models, memory, skills, history - stays on it):
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1))) -Portable E:\
 
-  Options: -Model auto|1.7b|4b|8b|14b|32b  -Reasoning auto|same|TAG  -Mode hybrid|local|api
+  Options: -Model auto|1.7b|4b|8b|14b|32b|70b  -Reasoning auto|same|TAG  -Mode hybrid|local|api
+           -Addons auto|none|coding,documents,vision,voice,image,browser,forex  -Vision auto|light|mid|full
            -NoOpenClaw  -NoModels  -Branch main
   The same options can be given as environment variables: AIO_PORTABLE, AIO_MODEL, AIO_REASONING, AIO_MODE.
 #>
@@ -16,6 +17,8 @@ param(
   [string]$Model = $(if ($env:AIO_MODEL) { $env:AIO_MODEL } else { "auto" }),
   [string]$Reasoning = $(if ($env:AIO_REASONING) { $env:AIO_REASONING } else { "auto" }),
   [ValidateSet("hybrid", "local", "api")][string]$Mode = $(if ($env:AIO_MODE) { $env:AIO_MODE } else { "hybrid" }),
+  [string]$Addons = $(if ($env:AIO_ADDONS) { $env:AIO_ADDONS } else { "auto" }),
+  [string]$Vision = $(if ($env:AIO_VISION) { $env:AIO_VISION } else { "auto" }),
   [switch]$NoOpenClaw,
   [switch]$NoModels,
   [string]$Branch = "main"
@@ -25,6 +28,15 @@ $ProgressPreference = "SilentlyContinue"          # makes Invoke-WebRequest much
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Repo = "https://github.com/Jujuman081/allinone-ai"
 $PyVer = "3.12.10"; $NodeVer = "v24.22.3"
+function Brand {
+  Write-Host ""
+  Write-Host "  +----------------------------------------------------+" -ForegroundColor Magenta
+  Write-Host "  |  AIO Hub v2.1  local + API AI assistant, 12 agents  |" -ForegroundColor Magenta
+  Write-Host "  |  Built by  J U J U M A N   (MIT licence)            |" -ForegroundColor Cyan
+  Write-Host "  +----------------------------------------------------+" -ForegroundColor Magenta
+  Write-Host ""
+}
+Brand
 function Say($m) { Write-Host "`n== $m ==" -ForegroundColor Cyan }
 function Fail($m) { Write-Host "error: $m" -ForegroundColor Red; throw $m }
 function Get-File($url, $out) {
@@ -80,7 +92,7 @@ function Hub { & $Py "$Root\app\hub\aio_hub.py" @args; if ($LASTEXITCODE) { Fail
 $det = (& $Py "$Root\app\hub\aio_hub.py" detect --json) | ConvertFrom-Json
 $gpuTxt = if ($det.gpu) { "$($det.gpu.name) $($det.gpu.vram_gib) GB" } else { "none" }
 Write-Host "RAM $($det.ram_gib) GB, GPU $gpuTxt -> recommended tier $($det.tier)"
-$tiers = @{ "1.7b" = "qwen3:1.7b"; "4b" = "qwen3:4b"; "8b" = "qwen3:8b-q4_K_M"; "14b" = "qwen3:14b-q4_K_M"; "32b" = "qwen3:32b-q4_K_M" }
+$tiers = @{ "1.7b" = "qwen3:1.7b"; "4b" = "qwen3:4b-instruct"; "8b" = "qwen3:8b-q4_K_M"; "14b" = "qwen3:14b-q4_K_M"; "32b" = "qwen3:32b-q4_K_M"; "70b" = "llama3.3:70b-instruct-q4_K_M" }
 if ($Model -eq "auto") { $Model = $det.tier }
 $Tag = if ($tiers.ContainsKey($Model)) { $tiers[$Model] } else { $Model }
 $RTag = switch ($Reasoning) { "auto" { $det.reasoning_model } "same" { $Tag } "none" { $Tag } default { $Reasoning } }
@@ -140,6 +152,13 @@ try {
       & $Oll pull $m
       if ($LASTEXITCODE) { & $Py "$Root\app\scripts\ollama_store.py" pull "$Root\models" $m }
     }
+  }
+  if (-not $NoModels -and $Addons -ne "none") {
+    Say "Add-on agents (optional) - sizes below, defaults picked for this PC"
+    & $Py "$Root\app\hub\aio_hub.py" addons list --vision $Vision
+    $names = if ($Addons -eq "auto") { @("auto") } else { $Addons -split "," }
+    & $Py "$Root\app\hub\aio_hub.py" addons install @names --vision $Vision
+    if ($LASTEXITCODE) { Write-Host "some add-ons failed; retry later with: aio-hub addons install <name>" -ForegroundColor Yellow }
   }
   if ($UseOC) { Say "Wiring OpenClaw to the hub"; & $Py "$Root\app\hub\aio_hub.py" setup-openclaw }
 } finally { if ($srv) { Stop-Process -Id $srv.Id -Force -ErrorAction SilentlyContinue } }

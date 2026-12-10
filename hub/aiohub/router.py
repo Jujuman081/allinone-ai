@@ -1,59 +1,108 @@
-"""Pick an engine for a task. Fast keyword scoring first; when the result is ambiguous the brain model is asked
-to classify (router.llm = ambiguous), so the brain stays the router while simple cases cost no model call."""
+"""Pick an engine for a task. Weighted keyword rules first; when the result is ambiguous the brain model is asked to
+classify (router.llm = ambiguous), so the brain stays the router while simple cases cost no model call.
+Only enabled engines are considered (add-ons are enabled by the installer)."""
 import re
-from . import llm
+from . import ENGINES, config, llm
 
+# (regex, weight)
 RULES = {
-    "research": [r"https?://", r"\b(search|look ?up|google|research|find (out|info|sources)|latest|news|today'?s?|"
-                 r"this week|current(ly)?|price of|exchange rate|who (is|was|won)|what happened|sources?|cite|"
-                 r"summari[sz]e (this|the) (page|article|link|site|url)|compare (prices|reviews)|reviews? of|"
-                 r"release date|weather)\b"],
-    "tools": [r"\b(run|execute|shell|terminal|command line|bash|powershell|cmd)\b", r"\b(file|files|folder|directory|"
-              r"dir|path|csv|json|txt|pdf|zip)\b", r"\b(write|create|make|save|edit|rename|delete|list|read|open)\b.{0,30}"
-              r"\b(file|folder|script|program|directory)\b", r"\b(python|javascript|node|script|code|debug|compile|"
-              r"pip|npm|install)\b", r"```"],
-    "reasoning": [r"\b(prove|proof|solve|equation|calculate|compute|math|logic|puzzle|riddle|step[- ]by[- ]step|"
-                  r"reason (it )?out|think (hard|carefully)|probability|optimi[sz]e|derive|algorithm complexity|"
-                  r"how many|which is (bigger|larger|better)|pros and cons|trade-?offs?|plan (a|my|the)|strategy)\b",
-                  r"\d+\s*[\+\-\*/\^x×÷]\s*\d+", r"\b(if|then).{0,40}\b(then|must|therefore)\b"],
+    "research": [(r"https?://", 1), (r"\b(search|look ?up|google|research|find (out|info|sources)|latest|news|today'?s?|"
+                  r"this week|current(ly)?|who (is|was|won)|what happened|sources?|cite|summari[sz]e (this|the) (page|article|link|site|url)|"
+                  r"compare (prices|reviews)|reviews? of|release date|weather)\b", 1)],
+    "tools": [(r"\b(run|execute)\b.{0,25}\b(script|program|code|file|command|\w+\.py)\b", 4),
+              (r"\b(run|execute|shell|terminal|command line|bash|powershell|cmd)\b", 2),
+              (r"\b(file|files|folder|directory|dir|path|csv|json|zip)\b", 1),
+              (r"\b(write|create|make|save|edit|rename|delete|list|read|open|move|copy)\b.{0,30}\b(file|folder|directory)\b", 2),
+              (r"\b(pip|npm|install|uninstall|download)\b", 1)],
+    "reasoning": [(r"\b(prove|proof|solve|equation|calculate|compute|math|logic|puzzle|riddle|step[- ]by[- ]step|reason (it )?out|"
+                   r"think (hard|carefully|deeply)|probability|derive|how many|which is (bigger|larger|better)|pros and cons|trade-?offs?|"
+                   r"strategy)\b", 1), (r"\d+\s*[\+\-\*/\^x×÷]\s*\d+", 1)],
+    "coding": [(r"```", 2), (r"\b(code|coding|function|class|method|bug|debug(ging)?|traceback|stack ?trace|exception|compile[dr]?|syntax|"
+                r"refactor|regex|unit tests?|api endpoint|sql query|algorithm|snippet|script|program)\b", 2),
+               (r"\b(python|javascript|typescript|java|c\+\+|c#|rust|golang|php|ruby|kotlin|swift|bash script|html|css|react|node\.?js|flutter|dart)\b", 2),
+               (r"\b(fix|write|implement|review|optimi[sz]e|convert|port)\b.{0,40}\b(code|function|script|program|class|query|bug)\b", 2),
+               (r"\b(TypeError|ValueError|NameError|SyntaxError|NullPointer|segfault|undefined is not|cannot read propert)", 3)],
+    "documents": [(r"\b(my|the|this|that|uploaded|attached)\s+(pdf|docx?|document|documents|files?|notes|report|contract|paper|manuscript|handbook|cv|resume)\b", 3),
+                  (r"\b(according to|in|from) (the|my) (pdf|document|file|report|contract|notes|paper)\b", 3),
+                  (r"\b(chat with|ask) (my )?(documents|files|pdfs?)\b", 3), (r"\b(which|what) page\b", 2),
+                  (r"\b\w+\.(pdf|docx)\b", 3), (r"\b\w+\.(md|txt)\b.{0,40}\b(say|says|mention|about|summar\w+|explain)\b", 3)],
+    "vision": [(r"\b(this|the|my|attached|uploaded)\s+(image|picture|photo|screenshot|screen ?shot|diagram|chart|meme|receipt)\b", 3),
+               (r"\b(what'?s|what is) (in|on) (this|the) (image|picture|photo|screenshot)\b", 3),
+               (r"\b(describe|read|ocr|caption|identify objects)\b.{0,30}\b(image|picture|photo|screenshot)\b", 3)],
+    "voice": [(r"\b(read (this|that|it) (out )?(aloud|loud)|say (this|that) aloud|speak (this|that|the following|these words)|text[- ]to[- ]speech|tts|transcribe|"
+               r"speech[- ]to[- ]text|stt|voice message|audio file)\b", 3)],
+    "image": [(r"\b(draw|paint|generate|create|make|render|design|illustrate)\b.{0,25}\b(image|picture|photo|illustration|artwork|painting|logo|wallpaper|poster|portrait|sketch)\b", 4),
+              (r"\b(image of|picture of|photo of|drawing of|painting of)\b", 2), (r"\b(stable diffusion|text[- ]to[- ]image)\b", 4)],
+    "browser": [(r"\b(browse|browser|navigate to|surf)\b", 4),
+                (r"\b(go to|open|visit|head to|pull up|load)\b.{0,30}\b(site|website|web ?site|web ?page|homepage|[\w-]+\.(com|org|net|io|ng|co|gov|edu|dev|ai|app|info)(/\S*)?)\b", 4),
+                (r"\b(log ?in to|sign ?in to|fill (in|out) (the|this) form|click (on )?(the|a) (button|link)|scroll (down|up) (the|this) page)\b", 3),
+                (r"\bon (the|this) (site|website|web ?page)\b", 2), (r"\bsearch (on|in|at) [\w.-]+\.(com|org|net|io)\b", 4)],
+    "forex": [(r"\b(forex|fx|currency pair|pips?|lot size|spread|stop[- ]?loss|take[- ]?profit|trade idea|trade setup|paper trad\w*|backtest\w*|"
+               r"candlestick|support and resistance|bollinger|macd|rsi|atr|ema|sma|leverage|position siz\w+|risk:?reward|walk[- ]forward)\b", 2),
+              (r"\b(eur|gbp|usd|jpy|chf|aud|nzd|cad|ngn|zar)\s*[/\-_ ]?\s*(eur|gbp|usd|jpy|chf|aud|nzd|cad|ngn|zar)\b", 4),
+              (r"\b(buy|sell|long|short)\b.{0,20}\b(eur|gbp|usd|jpy|chf|aud|nzd|cad)", 3),
+              (r"\b(oanda|metatrader|mt5|mt4|trading bot|auto[- ]?trad\w*)\b", 3),
+              (r"\b(analy[sz]e|analysis|read|check|look at)\b.{0,18}\b(the )?(chart|candles?|pair|technicals?|price action)\b", 3), (r"\b(technical analysis|technicals)\b", 2)],
 }
-_C = {e: [re.compile(r, re.I) for r in rs] for e, rs in RULES.items()}
+_C = {e: [(re.compile(r, re.I), w) for r, w in rs] for e, rs in RULES.items()}
 ENGINE_HELP = {
     "brain": "general chat, writing, planning, memory, anything conversational",
-    "research": "needs fresh facts from the web: search, read pages, news, prices, citations",
-    "tools": "needs to touch files, run shell commands or code on this computer",
+    "research": "needs fresh facts from the web: search, read pages, news, citations",
+    "tools": "needs to touch files, run shell commands or programs on this computer",
     "reasoning": "hard maths, logic, proofs, multi-step analysis, careful decisions",
+    "coding": "write, explain, review, debug or fix code (can run it through the tools engine)",
+    "documents": "answer from the user's own PDF/DOCX/TXT/MD files, citing file and page",
+    "vision": "look at images and screenshots: describe, read text, answer questions",
+    "voice": "speech: transcribe audio, read text aloud",
+    "image": "generate a picture from a text description",
+    "browser": "drive a real web browser: open sites, search, click, type, scroll, read pages, take screenshots, download files",
+    "team": "a big multi-part job: a planner splits it into steps, runs several agents in order and a reviewer checks the result",
+    "forex": "currency prices, technical analysis, trade ideas, backtests, paper trading",
 }
+TIE_ORDER = ("forex", "browser", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
 
 
 def score(text):
-    return {e: sum(1 for rx in rxs if rx.search(text or "")) for e, rxs in _C.items()}
+    return {e: sum(w for rx, w in rxs if rx.search(text or "")) for e, rxs in _C.items()}
 
 
-def classify_llm(cfg, text):
+def enabled_engines(cfg):
+    return [e for e in ENGINES if config.addon_enabled(cfg, e)]
+
+
+def classify_llm(cfg, text, allowed):
     prompt = ("You are a router. Pick ONE engine for the user's task and answer with just its name.\n" +
-              "\n".join(f"- {e}: {h}" for e, h in ENGINE_HELP.items()) + f"\n\nTask: {text[:1500]}\nEngine:")
-    r = llm.complete(cfg, "brain", [{"role": "user", "content": prompt}], max_tokens=8)
-    m = re.search(r"\b(brain|research|tools|reasoning)\b", r["text"].lower())
+              "\n".join(f"- {e}: {ENGINE_HELP[e]}" for e in allowed) + f"\n\nTask: {text[:1500]}\nEngine:")
+    r = llm.complete(cfg, "brain", [{"role": "user", "content": prompt}], max_tokens=8, mode="light")
+    m = re.search(r"\b(" + "|".join(allowed) + r")\b", r["text"].lower())
     return m.group(1) if m else "brain"
 
 
-def route(cfg, text, use_llm=None):
+def route(cfg, text, use_llm=None, has_image=False, has_audio=False):
     """Return (engine, reason)."""
-    s = score(text)
-    best = max(s, key=s.get)
-    top = s[best]
-    tied = [e for e, v in s.items() if v == top]
+    allowed = enabled_engines(cfg)
+    if has_image and "vision" in allowed:
+        return "vision", "image attached"
+    if has_audio and "voice" in allowed:
+        return "voice", "audio attached"
+    s = {e: v for e, v in score(text).items() if e in allowed}
     mode = use_llm if use_llm is not None else cfg.get("router", {}).get("llm", "ambiguous")
-    if mode == "always" or (mode == "ambiguous" and top > 0 and len(tied) > 1):
+    top = max(s.values()) if s else 0
+    if top == 0:
+        if mode == "always":
+            try:
+                return classify_llm(cfg, text, allowed), "brain-router (model)"
+            except llm.LLMError:
+                pass
+        return "brain", "default"
+    tied = [e for e, v in s.items() if v == top]
+    if mode == "always" or (mode == "ambiguous" and len(tied) > 1):
         try:
-            return classify_llm(cfg, text), "brain-router (model)"
+            return classify_llm(cfg, text, allowed), "brain-router (model)"
         except llm.LLMError:
             pass
-    if top == 0:
-        return "brain", "default"
-    if len(tied) > 1:  # deterministic tie-break: tools > research > reasoning
-        for e in ("tools", "research", "reasoning"):
+    if len(tied) > 1:
+        for e in TIE_ORDER:
             if e in tied:
                 return e, f"rules tie {tied}"
-    return best, f"rules {s}"
+    return tied[0], "rules " + str({e: v for e, v in s.items() if v})

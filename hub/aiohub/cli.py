@@ -8,7 +8,12 @@ def _print_result(r, as_json):
         print(json.dumps(r, indent=1, ensure_ascii=False))
         return
     hops = " -> ".join([h["from"] for h in r.get("handoffs", [])] + [str(r.get("engine"))])
-    print(f"[{hops} | {r.get('via')} {r.get('model')} | {r.get('route', '')}]")
+    print(f"[{hops} | {r.get('via')} {r.get('model')} | {r.get('mode', '-')} mode | {r.get('route', '')}]")
+    if r.get("transcript"):
+        print("heard:", r["transcript"])
+    for k in ("image", "audio_file"):
+        if r.get(k):
+            print(f"  {k}: {r[k]}")
     for n in r.get("notes", []) or []:
         print("  note:", n)
     print(r.get("text", ""))
@@ -22,19 +27,22 @@ def cmd_status(a):
     if a.json:
         print(json.dumps(st, indent=1))
         return 0
-    print(f"AIO Hub {st['version']}  root={st['root']}  profile={st['profile']}")
+    print(f"AIO Hub {st['version']}  root={st['root']}  profile={st['profile']}  thinking={st['thinking']}  full-pc-access={'ON' if st['full_access'] else 'off'}")
     for e in st["engines"]:
-        print(f"  {e['name']:<10} mode={e['mode']:<7} local={e['local_model']:<22} api={e['api_model'] or '-':<22} runtime={e['runtime']}")
+        print(f"  {e['name']:<10} {'on ' if e['enabled'] else 'off'} mode={e['mode']:<7} local={e['local_model']:<22} api={e['api_model'] or '-':<22} runtime={e['runtime']}")
     for c in st["checks"]:
         print(f"  [{'ok' if c['ok'] else '--'}] {c['name']}: {c['detail']}")
     return 0
 
 
 def cmd_detect(a):
+    from . import addons
     ram, g = detect.ram_gib(), detect.gpu()
     tier, rmodel = detect.recommend(ram, g)
+    picks, var = addons.recommend(ram, g)
     d = {"ram_gib": ram, "gpu": g, "tier": tier, "model": detect.TIERS[tier][0], "reasoning_model": rmodel,
-         "os": sys.platform}
+         "os": sys.platform, "addons": picks, "vision_variant": var,
+         "addon_download_gb": round(sum(addons.sizes(var)[k] for k in picks), 1)}
     print(json.dumps(d) if a.json else "\n".join(f"{k}: {v}" for k, v in d.items()))
     return 0
 
@@ -61,6 +69,47 @@ def cmd_config(a):
     node[keys[-1]] = v
     config.save_config(cfg)
     print(f"set {a.key} = {json.dumps(v)}")
+    return 0
+
+
+def cmd_addons(a):
+    from . import addons
+    cfg = config.load_config()
+    if a.action == "list":
+        picks, var = addons.recommend(vision=a.vision)
+        sz = addons.sizes(a.vision)
+        on = addons.enabled_summary(cfg)
+        print(f"{'add-on':<10} {'installed':<10} {'default':<8} {'download':<9} description")
+        for k, (d, _) in addons.CATALOG.items():
+            print(f"{k:<10} {'yes' if on[k] else 'no':<10} {'on' if k in picks else 'off':<8} {sz[k]:>5.1f} GB  {d}")
+        print(f"\ndefaults for this machine: {', '.join(picks)}  (vision: {var})")
+        return 0
+    if a.action == "install":
+        done = addons.install(a.names or "auto", a.vision)
+        print("installed/enabled:", ", ".join(done) or "none")
+        return 0
+    names = a.names or []
+    for n in names:
+        e = addons.ENGINE_FOR.get(n)
+        if e:
+            cfg["engines"][e]["enabled"] = a.action == "enable"
+    config.save_config(cfg)
+    print(a.action + "d:", ", ".join(names))
+    return 0
+
+
+def cmd_forex(a):
+    from . import forex
+    pair = forex.norm_pair(a.pair)
+    if a.what == "quote":
+        print(json.dumps(forex.quote(pair), indent=1))
+        return 0
+    cs, src = forex.candles(pair, "1d", 250)
+    if a.what == "indicators":
+        print(json.dumps({"pair": pair, "source": src, **forex.indicators(cs)}, indent=1, default=str))
+    else:
+        res = forex.backtest(pair, a.strategy, "1d", cs=cs)
+        print(forex.backtest_text(res))
     return 0
 
 
@@ -102,7 +151,7 @@ def cmd_setup_openclaw(a):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(prog="aio-hub", description="AIO Hub: four cooperating AI engines, local + API.")
+    ap = argparse.ArgumentParser(prog="aio-hub", description="AIO Hub: ten cooperating AI engines (4 core + 6 add-ons), local + API.")
     ap.add_argument("--version", action="version", version=__version__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("serve", help="run the launcher web UI + API on 127.0.0.1")
@@ -113,6 +162,10 @@ def main(argv):
     s.add_argument("--engine", default="auto", choices=("auto",) + ENGINES)
     s.add_argument("--session")
     s.add_argument("--skill")
+    s.add_argument("--stream", action="store_true")
+    s.add_argument("--mode", choices=("auto", "light", "deep"))
+    s.add_argument("--image", action="append", help="image file(s) for the vision agent")
+    s.add_argument("--audio", help="WAV file: speech in")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("route", help="show which engine the rules would pick (no model call)")
     s.add_argument("task", nargs="+")
@@ -125,6 +178,14 @@ def main(argv):
     s.add_argument("value", nargs="?")
     s = sub.add_parser("remember", help="save a fact to memory")
     s.add_argument("text", nargs="+")
+    s = sub.add_parser("addons", help="list / install / enable / disable the optional agents (coding, documents, vision, voice, image, forex)")
+    s.add_argument("action", choices=("list", "install", "enable", "disable"))
+    s.add_argument("names", nargs="*", help="add-on names, or auto / all")
+    s.add_argument("--vision", default="auto", choices=("auto", "light", "mid", "full"))
+    s = sub.add_parser("forex", help="quick forex helpers without the model: quote | indicators | backtest")
+    s.add_argument("what", choices=("quote", "indicators", "backtest"))
+    s.add_argument("pair")
+    s.add_argument("--strategy", default="ema_cross", choices=("ema_cross", "rsi_reversion", "mtf_trend"))
     sub.add_parser("sessions", help="list chat history")
     sub.add_parser("skills", help="list skills")
     sub.add_parser("setup-openclaw", help="wire an installed OpenClaw to the hub (model + hand-off skills)")
@@ -134,12 +195,27 @@ def main(argv):
         serve(a.port, a.open)
         return 0
     if a.cmd == "ask":
-        r = engines.ask(" ".join(a.task), a.session, a.engine, a.skill)
+        import base64, mimetypes
+        imgs = []
+        for f in a.image or []:
+            with open(f, "rb") as fh:
+                imgs.append("data:%s;base64,%s" % (mimetypes.guess_type(f)[0] or "image/png", base64.b64encode(fh.read()).decode()))
+        audio = None
+        if a.audio:
+            with open(a.audio, "rb") as fh:
+                audio = base64.b64encode(fh.read()).decode()
+        r = engines.ask(" ".join(a.task), a.session, a.engine, a.skill, mode=a.mode, images=imgs, audio=audio,
+                        source="voice" if audio else "text", on_token=(lambda t: print(t, end="", flush=True)) if a.stream else None)
+        if a.stream:
+            print()
         _print_result(r, a.json)
         return 0 if r.get("via") != "error" else 3
     if a.cmd == "route":
-        e, why = router.route(config.load_config(), " ".join(a.task), use_llm="never")
-        print(e, "-", why)
+        cfg = config.load_config()
+        e, why = router.route(cfg, " ".join(a.task), use_llm="never")
+        from . import modes
+        m, mwhy = modes.resolve(cfg, e, " ".join(a.task), None, "text")
+        print(e, "-", why, f"| mode: {m} ({mwhy})")
         return 0
     if a.cmd == "remember":
         ok, msg = store.remember(" ".join(a.text))
@@ -154,4 +230,4 @@ def main(argv):
             print(f"{s['name']:<18} [{s['engine']}] {s['description']}")
         return 0
     return {"status": cmd_status, "detect": cmd_detect, "config": cmd_config,
-            "setup-openclaw": cmd_setup_openclaw}[a.cmd](a)
+            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex}[a.cmd](a)

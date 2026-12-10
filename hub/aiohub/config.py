@@ -1,9 +1,13 @@
 """Paths, config and secrets. Everything lives under AIO_ROOT (a USB drive folder in portable mode,
 ~/.allinone-ai otherwise). API keys are read from git-ignored env files and are never logged or returned."""
-import json, os, re
+import copy, json, os, re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 HUB_DIR = os.path.dirname(HERE)
+
+
+def addon_enabled(cfg, engine):
+    return bool(cfg["engines"].get(engine, {}).get("enabled", True))
 
 
 def root():
@@ -23,12 +27,45 @@ DEFAULTS = {
     "profile": "hybrid",            # local | api | hybrid (hybrid = local first, API on failure/escalation when a key is set)
     "local": {"kind": "ollama", "base_url": "http://127.0.0.1:11434", "keep_alive": "20m", "num_ctx": 8192},
     "router": {"llm": "ambiguous", "max_handoffs": 2},   # llm: never | ambiguous | always
+    # light = quick replies / voice (small fast model, no thinking, short + streamed); deep = hard reasoning/coding/research
+    # (thinking on, reasoning model, API model when hybrid + key). "auto" picks per task (see modes.py).
+    "wake": {"enabled": False, "name": "Nova", "sensitivity": 70, "engine": "whisper", "model": "tiny.en", "prompt_bias": True,
+             "follow_up_seconds": 8, "chime": True, "vosk_model": "vosk-model-small-en-us-0.15"},
+    "thinking": {"default": "auto", "deep_model": "", "light_model": "qwen3:4b-instruct", "light_engines": ["brain", "research", "documents", "forex", "browser"],
+                 "light_max_tokens": 320, "escalate": True, "deep_think_engines": ["brain", "research", "documents", "reasoning"],
+                 "deep_prefers_api": True, "voice_default": "light", "notice": "Let me think about that."},
+    "memory": {"enabled": True, "auto_extract": True, "embeddings": "auto", "max_context": 4, "max_items": 500},
+    "skills": {"learn": True, "reuse": True},
+    "team": {"auto": True, "max_parallel": "auto"},
     "hybrid": {"escalate_chars": 6000, "escalate_engines": ["reasoning"], "local_timeout": 600},
     "engines": {
         "brain":     {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "openclaw": "auto"},
         "research":  {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "max_pages": 3},
-        "tools":     {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "max_steps": 6, "allow_shell": True},
+        "tools":     {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "max_steps": 6, "allow_shell": True,
+                  "full_access": False},   # "Full PC access" (opt-in, off by default): see engines.py / README
+
         "reasoning": {"local_model": "deepseek-r1:8b",  "api_model": "", "think": True},
+        "team":      {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        # ---- optional add-on agents (each is loaded only when a task needs it; "enabled" is set by the installer) ----
+        "browser":   {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "headless": False, "max_steps": 10,
+                      "timeout_ms": 20000, "action_timeout_s": 90, "confirm_risky": True},
+        "coding":    {"enabled": False, "local_model": "qwen2.5-coder:7b", "api_model": "", "think": False,
+                      "auto_run": True, "max_fix_rounds": 2},
+        "documents": {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False,
+                      "embed_model": "nomic-embed-text", "api_embed_model": "", "top_k": 5, "chunk_chars": 1100},
+        "vision":    {"enabled": False, "local_model": "qwen2.5vl:7b", "api_model": "", "think": False},
+        "voice":     {"enabled": False, "stt_model": "base.en", "voice": "en_GB-alan-medium", "speed": 1.0},
+        "forex":     {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False,
+                      "account_ccy": "USD", "balance": 10000.0, "risk_pct": 1.0, "sl_atr": 1.5, "tp_atr": 3.0,
+                      "pairs": ["EURUSD", "GBPUSD", "USDJPY"],
+                      # live auto-trading (OFF by default; gated - see trader.py). Every limit is configurable.
+                      "live": {"risk_pct": 1.0, "daily_loss_pct": 3.0, "max_drawdown_pct": 10.0, "max_positions": 3,
+                               "max_leverage": 30.0, "max_lots": 1.0, "max_spread_pips": 2.0, "news_blackout_min": 30,
+                               "session_utc": [7, 20], "breakeven_at_r": 1.0, "llm_veto": False,
+                               "min_backtest_trades": 15, "min_demo_trades": 5, "tick_seconds": 60,
+                               "mt5_symbol_suffix": ""}},
+        "image":     {"enabled": False, "model": "sd_turbo-f16-q8_0.gguf", "steps": 4, "cfg": 1.0, "width": 512,
+                      "height": 512, "backend": "auto", "api_model": ""},
     },
 }
 
@@ -45,15 +82,17 @@ def config_path():
 
 
 def load_config():
-    cfg = DEFAULTS
+    cfg = copy.deepcopy(DEFAULTS)
     p = config_path()
     if os.path.exists(p):
         with open(p, encoding="utf-8") as f:
-            cfg = _merge(DEFAULTS, json.load(f))
+            cfg = _merge(copy.deepcopy(DEFAULTS), json.load(f))
     # environment overrides (set by installers / launchers)
     env = os.environ
     if env.get("AIO_PROFILE"):
         cfg["profile"] = env["AIO_PROFILE"]
+    if env.get("AIO_THINKING"):
+        cfg["thinking"]["default"] = env["AIO_THINKING"]
     if env.get("OLLAMA_HOST"):
         h = env["OLLAMA_HOST"]
         cfg["local"]["base_url"] = h if h.startswith("http") else "http://" + h
@@ -95,7 +134,8 @@ def api_settings():
               os.path.join(root(), "api-backend.env"),
               os.path.join(root(), "data", "config", "api.env")):
         merged.update(_parse_env(p))
-    for k in ("AIO_API_BASE_URL", "AIO_API_KEY", "AIO_API_MODEL", "AIO_API_REASONING_MODEL"):
+    for k in ("AIO_API_BASE_URL", "AIO_API_KEY", "AIO_API_MODEL", "AIO_API_REASONING_MODEL", "AIO_API_CODING_MODEL",
+              "AIO_API_VISION_MODEL", "AIO_API_IMAGE_MODEL", "AIO_API_EMBED_MODEL", "AIO_API_IMAGE_BASE_URL"):
         if os.environ.get(k):
             merged[k] = os.environ[k]
     key = merged.get("AIO_API_KEY", "")
@@ -106,6 +146,11 @@ def api_settings():
         "key": key,
         "model": merged.get("AIO_API_MODEL", "openai/gpt-4o-mini"),
         "reasoning_model": merged.get("AIO_API_REASONING_MODEL", "") or merged.get("AIO_API_MODEL", "openai/gpt-4o-mini"),
+        "coding_model": merged.get("AIO_API_CODING_MODEL", "") or merged.get("AIO_API_MODEL", "openai/gpt-4o-mini"),
+        "vision_model": merged.get("AIO_API_VISION_MODEL", "") or merged.get("AIO_API_MODEL", "openai/gpt-4o-mini"),
+        "image_model": merged.get("AIO_API_IMAGE_MODEL", ""),
+        "image_base_url": (merged.get("AIO_API_IMAGE_BASE_URL", "") or merged.get("AIO_API_BASE_URL", "https://openrouter.ai/api/v1")).rstrip("/"),
+        "embed_model": merged.get("AIO_API_EMBED_MODEL", ""),
     }
 
 

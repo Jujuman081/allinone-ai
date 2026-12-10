@@ -1,18 +1,25 @@
 #!/usr/bin/env bash
 # Self-contained install of AIO Hub (4 engines) into ONE folder - a USB drive or any directory.
 # Runtime (Ollama, optional Node+OpenClaw), models, memory, skills and chat history all stay inside it.
-# Usage: portable-install.sh --dir /media/USB [--model auto|1.7b|4b|8b|14b|32b] [--reasoning auto|same|none|TAG]
+# Usage: portable-install.sh --dir /media/USB [--model auto|1.7b|4b|8b|14b|32b|70b] [--addons auto|none|coding,documents,vision,voice,image,browser,forex,light] [--vision auto|light|mid|full] [--reasoning auto|same|none|TAG]
 #          [--profile hybrid|local|api] [--no-openclaw] [--no-models] [--import-models OLLAMA_STORE] [--system-ollama]
 set -euo pipefail
 REPO_URL="${AIO_REPO_URL:-https://github.com/Jujuman081/allinone-ai}"; BRANCH="${AIO_BRANCH:-main}"
 NODE_VERSION="${AIO_NODE_VERSION:-v24.22.3}"
-ROOT=""; MODEL=auto; REASONING=auto; PROFILE=hybrid; OPENCLAW=1; MODELS=1; IMPORT=""; SYSOLL=0
+ADDONS=auto; VISION=auto; ROOT=""; MODEL=auto; REASONING=auto; PROFILE=hybrid; OPENCLAW=1; MODELS=1; IMPORT=""; SYSOLL=0
 while [ $# -gt 0 ]; do case "$1" in
   --dir|--portable) ROOT="$2"; shift;; --model) MODEL="$2"; shift;; --reasoning) REASONING="$2"; shift;;
   --profile|--mode) PROFILE="$2"; shift;; --no-openclaw) OPENCLAW=0;; --no-models) MODELS=0;;
-  --import-models) IMPORT="$2"; shift;; --system-ollama) SYSOLL=1;;
+  --addons) ADDONS="$2"; shift;; --vision) VISION="$2"; shift;; --import-models) IMPORT="$2"; shift;; --system-ollama) SYSOLL=1;;
   -h|--help) sed -n '2,6p' "$0"; exit 0;; *) echo "unknown flag $1"; exit 2;; esac; shift; done
 [ -n "$ROOT" ] || { echo "need --dir"; exit 2; }
+brand() {
+  printf '\n\033[1;35m  +----------------------------------------------------+\033[0m\n'
+  printf '\033[1;35m  |\033[0m  \033[1mAIO Hub v2.1\033[0m  local + API AI assistant, 12 agents  \033[1;35m|\033[0m\n'
+  printf '\033[1;35m  |\033[0m  Built by  \033[1;36mJ U J U M A N\033[0m   (MIT licence)            \033[1;35m|\033[0m\n'
+  printf '\033[1;35m  +----------------------------------------------------+\033[0m\n\n'
+}
+brand
 say() { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 command -v curl >/dev/null || die "curl is required"
@@ -102,6 +109,14 @@ if [ "$MODELS" = 1 ] && [ "$PROFILE" != api ]; then
     [ -n "$IMPORT" ] && "$PY" "$ROOT/app/scripts/ollama_store.py" import "$IMPORT" "$STORE" "$m" && continue
     ( . "$ROOT/app/portable/env.sh"; "$OLLBIN" pull "$m" ) || "$PY" "$ROOT/app/scripts/ollama_store.py" pull "$STORE" "$m"
   done
+fi
+
+# ---- optional add-on agents (sizes shown; defaults are picked for this machine) ----
+if [ "$ADDONS" != none ] && [ "$MODELS" = 1 ]; then
+  say "Add-on agents (optional)"
+  HUB addons list --vision "$VISION" || true
+  NAMES="$ADDONS"; [ "$ADDONS" = auto ] || NAMES=$(echo "$ADDONS" | tr ',' ' ')
+  ( . "$ROOT/app/portable/env.sh"; HUB addons install $NAMES --vision "$VISION" ) || echo "warn: some add-ons failed - retry with: aio-hub addons install <name>"
 fi
 
 # ---- launchers ----

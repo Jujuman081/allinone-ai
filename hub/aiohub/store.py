@@ -59,38 +59,20 @@ def _mem_path():
 
 
 def remember(text):
-    text = (text or "").strip()
-    if not text:
-        return False, "nothing to remember"
-    if config.looks_secret(text) or re.search(r"\b(password|passcode|api[_ ]?key|secret key|pin)\b\s*[:=]", text, re.I):
-        return False, "refused: that looks like a secret; keep secrets in a password manager, not in memory"
-    with open(_mem_path(), "a", encoding="utf-8") as f:
-        f.write(json.dumps({"t": time.time(), "text": text}, ensure_ascii=False) + "\n")
-    return True, "saved"
+    """Kept for v2.0 callers: delegates to the memory module (which refuses secrets)."""
+    from . import config as c, memory
+    ok, msg, _ = memory.add(c.load_config(), text)
+    return ok, msg
 
 
 def memories():
-    out = []
-    try:
-        with open(_mem_path(), encoding="utf-8") as f:
-            for line in f:
-                try:
-                    out.append(json.loads(line)["text"])
-                except (ValueError, KeyError):
-                    pass
-    except OSError:
-        pass
-    return out
+    from . import memory
+    return [i["text"] for i in memory.list_all()]
 
 
 def recall(query, k=4):
-    words = {w for w in re.findall(r"[a-z0-9]{3,}", (query or "").lower())}
-    scored = []
-    for m in memories():
-        s = len(words & set(re.findall(r"[a-z0-9]{3,}", m.lower())))
-        if s:
-            scored.append((s, m))
-    return [m for _, m in sorted(scored, key=lambda x: -x[0])[:k]]
+    from . import config as c, memory
+    return [e["text"] for _, e in memory.search(c.load_config(), query, k)]
 
 
 # ---------- skills ----------
@@ -112,7 +94,7 @@ def _parse_skill(path):
             body = parts[2].strip()
     name = meta.get("name") or os.path.splitext(os.path.basename(path))[0]
     return {"name": name, "description": meta.get("description", ""), "engine": meta.get("engine", "auto"),
-            "body": body, "user": path.startswith(config.data_dir("skills"))}
+            "triggers": meta.get("triggers", ""), "learned": meta.get("learned") == "true", "body": body, "user": path.startswith(config.data_dir("skills"))}
 
 
 def list_skills():

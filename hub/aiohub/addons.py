@@ -1,0 +1,271 @@
+"""Optional add-on agents: sizes, auto-selection for the machine, and the installer (stdlib only, runs on the portable Python).
+Everything is downloaded into AIO_ROOT (models/, runtime/) so a USB drive stays self-contained. Each add-on loads only on demand."""
+import importlib.util, io, json, os, platform, re, shutil, subprocess, sys, tarfile, urllib.request, zipfile
+from . import config, detect
+
+SCRIPTS = os.path.join(os.path.dirname(config.HUB_DIR), "scripts")
+CATALOG = {   # name: (description, approx download GB)
+    "light":     ("Light-mode model (Qwen3-4B-Instruct): fast replies + voice conversation", 2.6),
+    "coding":    ("Coding agent: Qwen2.5-Coder 7B (q4)", 4.7),
+    "documents": ("Documents agent: nomic-embed-text embeddings (+ built-in PDF/DOCX/TXT/MD readers)", 0.3),
+    "vision":    ("Vision agent: moondream 1.8B (light) or Qwen2.5-VL 7B (full)", 1.7),
+    "voice":     ("Voice agent: faster-whisper base.en + tiny.en (wake word) + Piper voice + runtimes", 0.63),
+    "image":     ("Image maker: stable-diffusion.cpp + SD-Turbo (GGUF q8)", 2.1),
+    "browser":   ("Browser agent: Playwright + Chromium (portable, visible window, persistent profile)", 0.7),
+    "forex":     ("Forex agent: analysis, backtests, paper trading, optional broker auto-trading (no download)", 0.0),
+}
+VISION_MODELS = {"light": ("moondream:1.8b", 1.74), "full": ("qwen2.5vl:7b", 5.97), "mid": ("llava-phi3:3.8b", 2.93)}
+ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser"}
+SD_MODEL_URL = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf"
+WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
+PIPER_VOICE = "en_GB-alan-medium"
+PIPER_BASE = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/"
+
+
+def sizes(vision="auto", ram=None):
+    v = vision if vision in VISION_MODELS else ("full" if (ram or 0) >= 24 else "light")
+    return {k: (VISION_MODELS[v][1] if k == "vision" else gb) for k, (d, gb) in CATALOG.items()}
+
+
+def recommend(ram=None, gpu=None, free_gb=None, vision="auto"):
+    """Default add-ons for this machine: documents/voice/forex everywhere; light + vision from 8 GB RAM; coding + image from 12 GB RAM;
+    trimmed to fit free disk. Returns (list, vision_variant)."""
+    ram = detect.ram_gib() if ram is None else ram
+    gpu = detect.gpu() if gpu is None else gpu
+    if free_gb is None:
+        free_gb = shutil.disk_usage(config.root()).free / 2**30 if os.path.isdir(config.root()) else 50
+    pick = ["documents", "voice", "forex"]
+    if ram >= 8:
+        pick += ["light", "vision", "browser"]
+    if ram >= 12:
+        pick += ["coding", "image"]
+    var = vision if vision in VISION_MODELS else ("full" if (ram >= 24 or (gpu and gpu.get("vram_gib", 0) >= 8)) else "light")
+    sz = sizes(var)
+    budget = free_gb - 12                         # leave room for the core 8B models (~10.4 GB) + margin
+    for drop in ("image", "coding", "browser", "vision", "light"):
+        if sum(sz[k] for k in pick) > budget and drop in pick:
+            pick.remove(drop)
+    return pick, var
+
+
+def _store_tool():
+    spec = importlib.util.spec_from_file_location("ollama_store", os.path.join(SCRIPTS, "ollama_store.py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _download(url, dst, label=""):
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    part = dst + ".part"
+    have = os.path.getsize(part) if os.path.exists(part) else 0
+    for attempt in range(8):
+        req = urllib.request.Request(url, headers={"User-Agent": "AIOHub/2.1", **({"Range": f"bytes={have}-"} if have else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r, open(part, "ab" if have and r.status == 206 else "wb") as f:
+                if have and r.status != 206:
+                    have = 0
+                while True:
+                    ch = r.read(1 << 20)
+                    if not ch:
+                        break
+                    f.write(ch)
+            os.replace(part, dst)
+            return
+        except Exception as e:
+            print(f"    retry {attempt + 1} ({type(e).__name__})", flush=True)
+            have = os.path.getsize(part) if os.path.exists(part) else 0
+    raise RuntimeError("download failed: " + url)
+
+
+def _extract(archive, dst):
+    os.makedirs(dst, exist_ok=True)
+    if archive.endswith(".zip"):
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(dst)
+    else:
+        with tarfile.open(archive) as t:
+            t.extractall(dst)
+
+
+def _gh_asset(repo, pattern, tag="latest"):
+    url = f"https://api.github.com/repos/{repo}/releases/" + ("latest" if tag == "latest" else "tags/" + tag)
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AIOHub"}), timeout=30) as r:
+        rel = json.load(r)
+    for a in rel["assets"]:
+        if re.search(pattern, a["name"]):
+            return a["browser_download_url"], a["name"]
+    raise RuntimeError(f"no release asset matching {pattern} in {repo}")
+
+
+def _models_store():
+    return os.path.join(config.root(), "models")
+
+
+def pull_ollama(tags):
+    st = _store_tool()
+    for t in tags:
+        if st.has(_models_store(), t):
+            print(f"  {t}: present")
+            continue
+        imported = False
+        for c in (os.path.join(os.path.expanduser("~"), ".ollama", "models"), "/usr/share/ollama/.ollama/models"):
+            if os.path.isdir(os.path.join(c, "manifests")) and st.import_model(c, _models_store(), t):
+                imported = True
+                break
+        if not imported:
+            st.pull(_models_store(), t)
+
+
+def _py_with_pip():
+    """A Python that can `pip install --target`. The Windows embeddable Python has no pip: bootstrap it with get-pip."""
+    py = sys.executable
+    if subprocess.run([py, "-m", "pip", "--version"], capture_output=True).returncode == 0:
+        return py
+    if os.name == "nt":
+        pth = [f for f in os.listdir(os.path.dirname(py)) if f.endswith("._pth")]
+        for f in pth:                                        # enable `import site` so pip can import
+            p = os.path.join(os.path.dirname(py), f)
+            txt = open(p).read().replace("#import site", "import site")
+            open(p, "w").write(txt)
+        gp = os.path.join(config.root(), "runtime", "get-pip.py")
+        _download("https://bootstrap.pypa.io/get-pip.py", gp)
+        subprocess.run([py, gp, "--no-warn-script-location", "--quiet"], check=True)
+    else:
+        subprocess.run([py, "-m", "ensurepip", "--user"], capture_output=True)
+        if subprocess.run([py, "-m", "pip", "--version"], capture_output=True).returncode != 0:
+            raise RuntimeError("pip is missing: install it (Debian/Ubuntu: sudo apt install python3-pip) and re-run")
+    return py
+
+
+def install_voice(cfg):
+    root = config.root()
+    d = os.path.join(root, "models", "whisper", cfg["engines"]["voice"]["stt_model"])
+    if not all(os.path.exists(os.path.join(d, f)) for f in WHISPER_FILES):
+        for f in WHISPER_FILES:
+            _download(f"https://huggingface.co/Systran/faster-whisper-{cfg['engines']['voice']['stt_model']}/resolve/main/{f}", os.path.join(d, f))
+    lib = os.path.join(root, "runtime", "pylibs")
+    if importlib.util.find_spec("faster_whisper") is None and not os.path.isdir(os.path.join(lib, "faster_whisper")):
+        py = _py_with_pip()
+        print("  installing faster-whisper (CTranslate2) ...", flush=True)
+        subprocess.run([py, "-m", "pip", "install", "--quiet", "--target", lib, "--only-binary", ":all:", "faster-whisper"], check=True)
+    wm = cfg.get("wake", {}).get("model", "tiny.en")
+    wd = os.path.join(root, "models", "whisper", wm)
+    if not os.path.exists(os.path.join(wd, "model.bin")):
+        for f in WHISPER_FILES:                               # small model for the always-listening wake word (~75 MB)
+            _download(f"https://huggingface.co/Systran/faster-whisper-{wm}/resolve/main/{f}", os.path.join(wd, f))
+    v = cfg["engines"]["voice"]["voice"]
+    sub = v.replace("-", "/").replace("_", "/", 1) if False else None
+    lang, name, qual = v.split("-")[0], v.split("-")[1], v.split("-")[2]
+    vdir = os.path.join(root, "models", "piper")
+    for ext in (".onnx", ".onnx.json"):
+        if not os.path.exists(os.path.join(vdir, v + ext)):
+            _download(f"https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/{lang.split('_')[0]}/{lang}/{name}/{qual}/{v}{ext}", os.path.join(vdir, v + ext))
+    exe = os.path.join(root, "runtime", "piper", "piper" + (".exe" if os.name == "nt" else ""))
+    if not os.path.exists(exe):
+        sysn, mach = platform.system(), platform.machine().lower()
+        f = ("piper_windows_amd64.zip" if sysn == "Windows" else "piper_macos_aarch64.tar.gz" if sysn == "Darwin" and "arm" in mach else
+             "piper_macos_x64.tar.gz" if sysn == "Darwin" else "piper_linux_aarch64.tar.gz" if "aarch64" in mach or "arm64" in mach else "piper_linux_x86_64.tar.gz")
+        tmp = os.path.join(root, "runtime", f)
+        _download(PIPER_BASE + f, tmp)
+        _extract(tmp, os.path.join(root, "runtime"))
+        os.remove(tmp)
+        if os.name != "nt":
+            os.chmod(exe, 0o755)
+
+
+def install_browser(cfg):
+    """Playwright package into runtime/pylibs + Chromium into runtime/browsers (everything stays inside the portable root)."""
+    root = config.root()
+    lib = os.path.join(root, "runtime", "pylibs")
+    if importlib.util.find_spec("playwright") is None and not os.path.isdir(os.path.join(lib, "playwright")):
+        py = _py_with_pip()
+        print("  installing the playwright package ...", flush=True)
+        subprocess.run([py, "-m", "pip", "install", "--quiet", "--target", lib, "playwright"], check=True)
+    br = os.path.join(root, "runtime", "browsers")
+    if not (os.path.isdir(br) and any(d.startswith("chromium") for d in os.listdir(br))):
+        print("  downloading Chromium (~130-280 MB) ...", flush=True)
+        env = dict(os.environ, PLAYWRIGHT_BROWSERS_PATH=br, PYTHONPATH=lib + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"], check=True, env=env)
+
+
+def install_image(cfg):
+    root = config.root()
+    sysn, mach = platform.system(), platform.machine().lower()
+    gpu = detect.gpu()
+    kinds = []
+    if sysn == "Windows":
+        kinds = [("cpu", r"bin-win-cpu-x64\.zip$")] + ([("vulkan", r"bin-win-vulkan-x64\.zip$")] if gpu else [])
+    elif sysn == "Linux":
+        kinds = [("cpu", r"bin-Linux-Ubuntu-[\d.]+-x86_64\.zip$")] + ([("vulkan", r"bin-Linux-Ubuntu-[\d.]+-x86_64-vulkan\.zip$")] if gpu else [])
+    else:
+        kinds = [("cpu", r"bin-Darwin-macOS-[\d.]+-arm64\.zip$")]
+    for kind, pat in kinds:
+        dst = os.path.join(root, "runtime", "sdcpp", kind)
+        if any(os.path.exists(os.path.join(dst, n + (".exe" if os.name == "nt" else ""))) for n in ("sd", "sd-cli")):
+            continue
+        url, name = _gh_asset("leejet/stable-diffusion.cpp", pat)
+        tmp = os.path.join(root, "runtime", name)
+        _download(url, tmp)
+        _extract(tmp, dst)
+        os.remove(tmp)
+        for r, _, fs in os.walk(dst):                                 # flatten one level if the zip had a folder
+            if r != dst and any(f.startswith("sd") and f.replace(".exe", "") in ("sd", "sd-cli") for f in fs):
+                for f in os.listdir(r):
+                    shutil.move(os.path.join(r, f), os.path.join(dst, f))
+                break
+        if os.name != "nt":
+            for n in ("sd", "sd-cli"):
+                p = os.path.join(dst, n)
+                if os.path.exists(p):
+                    os.chmod(p, 0o755)
+    m = os.path.join(root, "models", "sd", cfg["engines"]["image"]["model"])
+    if not os.path.exists(m):
+        _download(SD_MODEL_URL, m)
+
+
+def install(names, vision="auto", log=print):
+    """Install add-ons (names: list or 'auto'/'all'/'none'), then enable them in the config."""
+    cfg = config.load_config()
+    ram = detect.ram_gib()
+    if names in ("auto", ["auto"]):
+        names, var = recommend(ram, vision=vision)
+    elif names in ("all", ["all"]):
+        names, var = list(CATALOG), (vision if vision in VISION_MODELS else ("full" if ram >= 24 else "light"))
+    elif names in ("none", ["none"], []):
+        return []
+    else:
+        var = vision if vision in VISION_MODELS else ("full" if ram >= 24 else "light")
+    names = [n for n in names if n in CATALOG]
+    tot = sum(sizes(var)[n] for n in names)
+    log(f"add-ons: {', '.join(names)}  (about {tot:.1f} GB to download)")
+    for n in names:
+        log(f"== add-on: {n} ==")
+        e = ENGINE_FOR[n]
+        if n == "light":
+            pull_ollama([cfg["thinking"]["light_model"]])
+        elif n == "coding":
+            pull_ollama([cfg["engines"]["coding"]["local_model"]])
+        elif n == "documents":
+            pull_ollama([cfg["engines"]["documents"]["embed_model"] + ":latest"])
+        elif n == "vision":
+            cfg["engines"]["vision"]["local_model"] = VISION_MODELS[var][0]
+            pull_ollama([VISION_MODELS[var][0]])
+        elif n == "voice":
+            install_voice(cfg)
+        elif n == "image":
+            install_image(cfg)
+        elif n == "browser":
+            install_browser(cfg)
+        if e:
+            cfg["engines"][e]["enabled"] = True
+        if n == "light":
+            cfg["thinking"]["light_installed"] = True
+    if "light" not in names and not cfg["thinking"].get("light_installed"):
+        pass                                                           # light_model missing -> engines fall back to their own model
+    config.save_config(cfg)
+    return names
+
+
+def enabled_summary(cfg):
+    return {n: (config.addon_enabled(cfg, ENGINE_FOR[n]) if ENGINE_FOR[n] else bool(cfg["thinking"].get("light_installed"))) for n in CATALOG}

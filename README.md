@@ -1,26 +1,173 @@
-# All-in-One AI — AIO Hub v2 (four engines, local + API, USB-portable)
+<div align="center">
 
-**One assistant, four cooperating engines, one launcher.** Runs on your own PC with local models, uses an
-OpenAI-compatible API model when you add a key, and can live entirely on a **USB drive** you plug into any
-Windows 10/11 PC (Linux/macOS too). Free and open source (MIT). Guardrails always on.
+# J U J U M A N
+**Built by JUJUMAN** · MIT licence
 
-| Engine | What it does | Default local model (8B tier) | With an API key |
-|---|---|---|---|
-| 🧠 **Brain** (router) | chats, plans, remembers; picks the engine for each task; runs on **OpenClaw** when installed | Qwen3 8B (Q4_K_M) | your `AIO_API_MODEL` |
-| 🔎 **Research** | web search → reads pages → sourced summary with [1] [2] citations | Qwen3 8B | your `AIO_API_MODEL` |
-| 🛠 **Tools** | files, shell (PowerShell/bash) and Python inside a sandboxed workspace folder | Qwen3 8B | your `AIO_API_MODEL` |
-| 🧮 **Reasoning** | maths, logic, careful multi-step decisions; thinking shown separately | DeepSeek-R1 8B distill (`deepseek-r1:8b`) | `AIO_API_REASONING_MODEL` |
+# AIO Hub v2.1: one assistant, twelve cooperating agents, local + API, USB-portable
 
-| Feature | Details |
-|---|---|
-| **Routing + hand-offs** | Fast rules pick the engine; ambiguous tasks are classified by the brain model. Any engine can reply `HANDOFF <engine>: <task>` and the hub passes it on (max 2 hops). OpenClaw gets `aio-research` / `aio-tools` / `aio-reasoning` skills so it can call the other engines itself. |
-| **Local + API together** | Per engine `mode`: `local`, `api` or **`hybrid`** (default): local first, falls back to the API if the local model fails or is missing, and escalates long reasoning jobs to the API. No key = fully local. |
-| **Portable / USB** | Runtime (Ollama/llama.cpp, portable Python, Node + OpenClaw), models, memory, skills, chat history and settings all stay in one folder. Double-click `AIO-Start.bat` on another PC — nothing to install. |
-| **Launcher** | Dark desktop-style web UI at `http://127.0.0.1:8090/`: chat history sidebar, skills, engine picker, engine cards and startup checks (Python, Node.js, Ollama, models, OpenClaw, API key, RAM, GPU, disk). |
-| **One-command install** | Windows PowerShell one-liner or Linux/macOS `curl | bash`; detects RAM + GPU and picks the model tier. |
-| **Memory + skills** | `remember that …` saves facts (refuses secrets). Skills are small Markdown files in `data/skills/`. |
-| **Safety** | Refuses spyware/stalkerware, credential theft, malware, fraud, weapons, CSAM — in every engine and in API mode. Binds to 127.0.0.1 only, per-install token, keys never logged or returned (redaction). |
-| **OpenAI-compatible endpoint** | `POST /v1/chat/completions` with model `aio-auto`, `aio-research`, … so other apps can use the hub. |
+</div>
+
+**You just ask. The agents team up on their own.** AIO Hub runs on your own PC with local models, uses an OpenAI-compatible API model
+when you add a key, and can live entirely on a **USB drive** you plug into any Windows 10/11 PC (Linux/macOS too). Free and open source
+(MIT). Guardrails always on. Nothing leaves your computer unless you add an API key.
+
+![tour](docs/screenshots/tour.gif)
+
+## Everything works together
+
+The picker defaults to **Auto**. A weighted router picks the agent for simple requests. When a request needs several agents, the **team
+planner** splits it into steps, runs them in order (or side by side when the hardware allows), hands each result to the next agent, and a
+**reviewer** pass writes the final answer. Agents share the same memory, the same context and the same Watch view.
+
+```mermaid
+flowchart LR
+    U([You: text, voice, phone*]) --> R{Router + Team planner}
+    M[(Memory<br/>facts, preferences, past chats)] -. context .-> R
+    R -->|one agent is enough| A1[Brain / Research / Coding / Documents / Vision / Image / Forex / Browser / Tools]
+    R -->|several agents needed| P[Plan: research → forex → voice]
+    P --> S1[Step 1 agent] -->|result| S2[Step 2 agent] -->|result| S3[Step 3 agent]
+    S3 --> V[Reviewer: checks the results, writes the answer]
+    V --> T[Voice agent: speaks it]
+    A1 --> OUT([Reply + sources + audio + images])
+    T --> OUT
+    S1 & S2 & S3 & V & A1 -. live events .-> W[Watch view: plan, tools, stdout, browser, thinking, controls]
+    OUT -->|multi-step job worked| K[Offer: save as a skill]
+    K -.-> R
+```
+
+```
+ "research EURUSD news, analyse the chart, and tell me the summary by voice"
+   router -> planner:  research -> forex -> (reviewer) -> voice
+   research : searches the web, reads pages, cites sources
+   forex    : live Yahoo candles, RSI / EMA / ATR / support+resistance, trade idea with ATR stop
+   reviewer : checks both results, writes a 3-sentence spoken summary
+   voice    : Piper speaks it, the launcher plays it
+   measured on a 16 GB CPU-only box: 152 s end to end (research 38 s, forex 92 s, reviewer 21 s, voice 1 s)
+```
+
+Single-agent requests with "answer by voice" or "read it aloud" automatically get the voice agent appended; "fix this bug and run it" hands
+from coding to tools by itself. Turn the planner off with `team.auto = false` in `data/config/engines.json`.
+
+## The agents
+
+| Agent | What it does | Default local model (8B tier / 16 GB laptop) | Download | With an API key |
+|---|---|---|---|---|
+| 🧠 **Brain** | chat, planning, memory; routes everything; OpenClaw runtime for deep brain tasks when installed | Qwen3 8B q4 (deep) · Qwen3 4B-Instruct (light) | 5.2 GB (+2.6 GB light) | `AIO_API_MODEL` |
+| 🔎 **Research** | keyless web search (DuckDuckGo, Wikipedia, SearXNG), reads pages, cites [1] [2] | Qwen3 | – | `AIO_API_MODEL` |
+| 🛠 **Tools** | files, shell and Python in a sandbox folder; opt-in **Full PC access** | Qwen3 | – | `AIO_API_MODEL` |
+| 🧮 **Reasoning** | maths, logic, careful decisions | DeepSeek-R1 8B | 5.2 GB | `AIO_API_REASONING_MODEL` |
+| 👥 **Team** | planner → agents in sequence/parallel → reviewer | Qwen3 | – | `AIO_API_MODEL` |
+| 💻 **Coding** *(add-on)* | write, explain, fix code; hands to Tools to run it | Qwen2.5-Coder 7B q4 | 4.7 GB | `AIO_API_CODING_MODEL` |
+| 📄 **Documents** *(add-on)* | PDF/DOCX/TXT/MD, local embeddings, answers cite **file and page**; upload or add a folder | nomic-embed-text + Qwen3 | 0.3 GB | `AIO_API_EMBED_MODEL` |
+| 👁 **Vision** *(add-on)* | describe images, read screenshots; attach images in chat | moondream 1.8B (light) or Qwen2.5-VL 7B | 1.7 / 6.0 GB | `AIO_API_VISION_MODEL` |
+| 🎙 **Voice** *(add-on)* | offline speech-to-text (faster-whisper) and text-to-speech (Piper), mic button, speaker toggle, **wake word** | whisper base.en + tiny.en, Piper en_GB-alan | 0.63 GB | – |
+| 🎨 **Image maker** *(add-on)* | text to image on GTX 1050 / CPU (stable-diffusion.cpp), guardrails against sexual content of minors and real-person deepfakes | SD-Turbo q8 | 2.1 GB | `AIO_API_IMAGE_*` |
+| 🌐 **Browser** *(add-on)* | drives a real Chromium: open, search, click, type, scroll, find, read, screenshot, download, tabs; persistent profile; asks before purchases/payments/sending | local model + vision for screenshots | 0.7 GB | optional |
+| 💹 **Forex** *(add-on)* | quotes, SMA/EMA/RSI/MACD/Bollinger/ATR/support-resistance, ATR-sized trade ideas, backtests, walk-forward, paper account, **gated live auto-trading** | Qwen3 | – | optional |
+
+Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
+
+### Light and Deep thinking
+
+A **Light / Auto / Deep** switch sits in the launcher (default in `thinking.default`). Light uses the small fast model (Qwen3-4B-Instruct) with
+a short, streamed answer, so voice starts speaking within a second or two. Deep turns thinking on and uses the 8B/reasoning model (or your API
+model in hybrid mode). Auto picks per task and Light can escalate to Deep with a short "Let me think about that." notice. Voice defaults to light
+unless you say "think deeply" or the question is clearly hard.
+
+Measured on the 16 GB, CPU-only test box (no GPU): **light first token 0.13–0.55 s warm (7 s on the very first call while the model loads),
+whole short answer 0.5–1.2 s; deep (8B with thinking) first token 52–60 s, 58–99 s total.** On a GTX 1050 laptop expect light to be as fast and
+deep noticeably quicker. Deep on CPU is slow by design: use it for the hard ones, or add an API key (hybrid prefers the API for deep).
+
+### Memory, skills
+
+* **Long-term memory** (`data/memory/`): facts and preferences, local keyword + vector (nomic-embed-text) recall, past-chat recall. The
+  **Memory** tab shows everything, lets you edit or forget any item, export, or "Forget everything" (with confirmation). Say "remember that…",
+  "forget…", "what do you remember about me?". It learns automatically from statements about you (small model, can be turned off) and **never stores
+  secrets** (passwords, keys, tokens, card numbers, recovery phrases are refused).
+* **Self-learning skills**: after a successful multi-step job the reply offers **Save as skill**. The steps (tool names and arguments, secrets
+  removed, no outputs) go to `data/skills/*.md`. A later request that matches the skill's trigger words is routed with those steps as guidance.
+  Built-in skills are never auto-applied. Toggle in Memory.
+
+### Model tiers (14B and below by default, bigger when your machine allows)
+
+Everything is designed to work well with **14B or smaller**, which is what a 16 GB laptop runs. Bigger machines are not capped:
+
+| Tier | Model | Disk | Fits | Auto-picked when |
+|---|---|---|---|---|
+| 1.7B | qwen3:1.7b | 1.4 GB | 3 GB RAM | < 4 GB RAM |
+| 4B | qwen3:4b-instruct | 2.6 GB | 4 GB | 4–7 GB RAM |
+| **8B** | qwen3:8b-q4_K_M | 5.2 GB | 7.5 GB | **8–23 GB RAM, and any 16 GB laptop with a ≤ 6 GB GPU (the HP Pavilion / GTX 1050 class)** |
+| 14B | qwen3:14b-q4_K_M | 9.3 GB | 15 GB (tight on 16) | 24–31 GB RAM |
+| 32B | qwen3:32b-q4_K_M | 20 GB | 24 GB | ≥ 32 GB RAM, or ≥ 20 GB VRAM + 24 GB RAM |
+| 70B | llama3.3:70b-instruct-q4_K_M | 43 GB | 48 GB | ≥ 64 GB RAM, or ≥ 40 GB VRAM |
+
+The installer auto-detects RAM/GPU and picks the best tier (`-Model auto`). **Startup checks show which tiers your machine handles**
+(comfortable / tight / too big) and Settings has the same table with download buttons. Switch tiers any time, for everything or per engine,
+and mix them: e.g. a 32B **Deep model** next to the 4B/8B light model (`thinking.deep_model`), a 14B coder next to an 8B brain. Specialised
+engines follow the tier too (reasoning: DeepSeek-R1 14B/32B/70B, coding: Qwen2.5-Coder 14B/32B, vision: Qwen2.5-VL 32B/72B).
+
+### Forex agent and live auto-trading
+
+Free data (Yahoo, Frankfurter; optional Twelve Data / Alpha Vantage keys), indicators, ATR-sized trade ideas with position size for your risk %,
+backtests (EMA crossover, RSI mean-reversion, multi-timeframe trend + momentum), anchored walk-forward, a paper account, charts and live ticking prices.
+
+> **Not financial advice. Nothing here promises profit.** The built-in strategy lost money on EURUSD in our backtests (PF 0.68, −8% over 9000 H1
+> bars; out-of-sample PF 0.60) and was marginal on GBPUSD (PF 1.18), so the live gate stays **closed** for pairs that fail it.
+
+* **Live trading is OFF by default** and cannot be enabled from chat. It needs a passing backtest (PF ≥ 1, ≥ 15 trades, drawdown under the limit)
+  and ≥ 5 demo/paper trades, then **you** flip it on in the Forex tab and type `I ACCEPT THE RISK OF LIVE TRADING WITH MY OWN MONEY`.
+* Brokers: **OANDA v20** (practice or live) and **MetaTrader 5** (Windows, `pip install MetaTrader5`). Keys go in `data/config/api.env` only.
+* Hard limits on by default and configurable: 1% risk per trade, stop-loss on every order, 3% daily-loss halt, 10% max-drawdown kill, max 3 positions,
+  leverage and lot caps, spread and news filters, session filter, no martingale or grid, one-click **KILL** (closes everything, disables live), full audit trail.
+* **The language model never places orders.** It explains; deterministic code sizes, checks the limits and sends.
+* **Tested with simulated brokers, a mock OANDA server and a fake MT5 module only. No live order was ever sent.**
+
+### Full PC access (Tools agent) — opt-in
+
+OFF by default. When ON, Tools can use files and shell beyond the sandbox. It still asks before deleting, formatting, registry/system changes,
+installs/uninstalls and shutdowns, logs every command (`data/logs/commands.log`) and refuses spyware, keyloggers, credential theft and malware. It is
+**not an OS sandbox**: a wrong AI action can still damage files, so keep backups. Turn it on in Settings by typing the confirmation phrase.
+
+### Wake word ("Nova", or any name you choose)
+
+Settings → Wake word: set the assistant's name, enable **Always listening** (opt-in), pick the sensitivity, press **Test**. The browser only sends
+short loud clips to your own hub, where Whisper tiny.en (biased with your name) and a phonetic matcher decide; the clip is discarded and only a
+< 1 s rolling buffer exists in memory. On wake: chime + orb, light-mode reply, spoken, and it keeps listening about 8 s for a follow-up. A mic
+indicator shows while listening. Optional engines: Vosk and openWakeWord (not tested here).
+
+Measured on the CPU box with Piper-synthesised names (Nova, Jarvis, Zuri, Kofi, Luna, Atlas) × 4 phrasings × 3 speeds, clean and with pink noise
+(20 dB, 5 dB) and talking-babble (10 dB): **sensitivity 85: 82% detected on clean speech, 69% overall (babble 10 dB 58%, pink 5 dB 54%); false triggers
+on other speech 3.6% of clip-name pairs; noise only 0 / 288.** Sensitivity 100: 73% overall, 5.3% false. Whisper-tiny costs about 0.3 s per clip
+and the idle loop costs only the in-browser energy gate. Tips: pick a distinctive 2–3 syllable name, avoid very short names, raise sensitivity in
+quiet rooms, lower it in noisy ones. These are synthetic voices: real voices and microphones will differ.
+
+### Browser agent and keyless research
+
+Research works with **no API key**: DuckDuckGo, Wikipedia and SearXNG are the keyless defaults (Brave/Tavily are used only if you add keys), summarised
+by the local model. The Browser agent runs on the local model too (Qwen3, vision model for screenshots when asked), drives Playwright's Chromium installed
+**inside the data folder**, shows a visible window by default (headless option in config), keeps a persistent profile in `data/browser-profile`, and asks
+before payments, purchases or sending messages. Local-only demo (no API key): *"Go to https://en.wikipedia.org/wiki/Lagos and tell me the population
+figure and what year it refers to"* → opened the page, searched the whole page text for "population" and answered "estimated 17,803,700 as of 2025" in 26-73 s with the Watch view attached.
+
+### Watch view
+
+Open **👁 Watch** from any chat (or pop it out into its own window). It streams, live: plans and steps, tool calls and outputs, shell commands with live stdout,
+files touched, router hand-offs, deep-mode thinking, forex decisions and orders, a live browser view (CDP screencast) and, while Full PC access is on, an optional
+desktop preview. **Pause / Resume / Stop / KILL** work on the running task. Every run is logged to `data/logs/activity/` and can be replayed.
+
+### The launcher
+
+Dark gradient UI in plain HTML/CSS/JS (no frameworks, light enough for a GTX 1050 laptop): animated startup checks, view transitions, streamed replies
+with a glow and caret, a Light/Deep thinking shimmer, engine cards that pulse while working, animated hand-off lines, a voice orb that follows your mic and the
+speech audio, animated forex charts with ticking prices (green/red flashes). **Settings → Reduce animations** (and the OS "reduce motion" setting) turns it all down.
+Screenshots: [`docs/screenshots/`](docs/screenshots).
+
+## Tested
+
+`python3 -m unittest discover -s hub/tests` → 73 offline tests (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
+live-gate and every hard limit, kill switch, Full PC access refusals, memory secret refusal, skills, team planner/chain/reviewer, tiers and model switching, watch controls,
+wake matching). Live runs on the 16 GB CPU box are listed in the release notes. **Untested here:** MetaTrader 5 on a real terminal, OANDA with real credentials,
+Vosk and openWakeWord, the desktop preview, Windows installer paths and the headed browser window, GPU paths, and Qwen2.5-VL 7B / the 14B-70B tiers.
 
 ## Install — one command
 
@@ -36,7 +183,9 @@ irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1 | 
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1))) -Portable E:\
 ```
 
-Options: `-Model auto|1.7b|4b|8b|14b|32b` · `-Reasoning auto|same|<ollama tag>` · `-Mode hybrid|local|api` · `-NoOpenClaw` · `-NoModels`
+Options: `-Model auto|1.7b|4b|8b|14b|32b|70b` · `-Reasoning auto|same|<ollama tag>` · `-Mode hybrid|local|api` · `-Addons auto|none|coding,documents,vision,voice,image,browser,forex` · `-Vision auto|light|mid|full` · `-NoOpenClaw` · `-NoModels`
+
+The installer prints the add-on list **with download sizes** (coding 4.7 GB, documents 0.3 GB, vision 1.7 GB or 6.0 GB, voice 0.63 GB, image 2.1 GB, browser 0.7 GB, light-mode model 2.6 GB, forex 0) and enables the ones your machine fits by default (RAM ≥ 8 GB: light, vision, browser; ≥ 12 GB: coding, image; trimmed to the free disk). Add or remove later: `aio-hub addons list|install|enable|disable <name>`.
 
 **Linux / macOS** (no sudo; installs to `~/AllInOneAI`):
 
@@ -50,7 +199,7 @@ curl -fsSL https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/get.sh 
 curl -fsSL https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/get.sh | bash -s -- --portable /media/$USER/MYUSB
 ```
 
-Options: `--model …` · `--reasoning …` · `--mode hybrid|local|api` · `--no-openclaw` · `--no-models` · `--system-ollama` ·
+Options: `--model …` · `--addons …` · `--vision …` · `--reasoning …` · `--mode hybrid|local|api` · `--no-openclaw` · `--no-models` · `--system-ollama` ·
 `--import-models DIR` (reuse models you already downloaded) · `--full` (also run the classic v1 installer below).
 Linux needs `curl`, `python3` ≥ 3.9 and `zstd` (`sudo apt install zstd`).
 
@@ -92,16 +241,19 @@ long reasoning input (`hybrid.escalate_chars`, default 6000). Optional search ke
 
 ## Hardware guidance
 
-| Your PC | Tier picked by `auto` | Notes |
-|---|---|---|
-| 16 GB RAM + GTX 1050 4 GB (e.g. HP Pavilion) | **8B** + DeepSeek-R1 8B | the daily driver; partial GPU offload, ~5–10 tok/s |
-| 8–16 GB RAM, no GPU | 8B | CPU only: usable, first reply slower |
-| 24–31 GB RAM | 14B | stronger answers |
-| 32 GB+ RAM or 12 GB+ VRAM | 32B | |
-| 4–7 GB RAM | 4B + DeepSeek-R1 1.5B | basic; add an API key for hard tasks (hybrid) |
+See **Model tiers** above for the table. Typical machines:
 
-Only one model is kept in memory at a time on small machines (`OLLAMA_MAX_LOADED_MODELS=1`), so the brain and the
-reasoning model swap instead of both filling RAM. OpenClaw adds ~1.5 GB RAM; skip it with `-NoOpenClaw` on 8 GB PCs.
+| Your PC | Auto picks | Notes |
+|---|---|---|
+| 16 GB RAM + GTX 1050 4 GB (HP Pavilion class) | **8B** deep, 4B-Instruct light | the daily driver; all add-ons except the 7B vision model fit; one model in RAM at a time |
+| 8–16 GB RAM, no GPU | 8B | CPU only: light replies are fast, deep is slow; add an API key for hard tasks |
+| 24–31 GB RAM | 14B | stronger answers |
+| 32 GB RAM, or 24 GB VRAM | 32B | pair it with the 8B/4B light model |
+| 64 GB RAM, or 40 GB VRAM | 70B | |
+| 4–7 GB RAM | 4B | basic; use hybrid with an API key |
+
+Only one model stays in memory at a time on small machines (`OLLAMA_MAX_LOADED_MODELS=1`), so agents swap models instead of filling RAM; that is
+also why team mode runs steps one after another locally and only runs independent steps in parallel with an API key (`team.max_parallel`). OpenClaw adds ~1.5 GB RAM; skip it with `-NoOpenClaw` on 8 GB PCs.
 
 ## Command line
 
@@ -256,4 +408,4 @@ AIO Hub v2 (normal or portable): run `AIO-Stop.bat` / `aio-stop.sh`, then delete
 
 ## License
 
-MIT, © Juju Man (see `LICENSE`). Third-party components keep their own licenses — see **Credits** above (FaceFusion: OpenRAIL-AS).
+MIT, © Juju Man (JUJUMAN) (see `LICENSE`). Third-party components keep their own licenses — see **Credits** above (FaceFusion: OpenRAIL-AS).

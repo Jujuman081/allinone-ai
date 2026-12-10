@@ -10,7 +10,10 @@ SEEN = {"api_auth": [], "local": 0, "api": 0}
 
 def scripted(messages):
     """Fake model behaviour keyed on the conversation."""
+    import re as _re
     sysmsg = messages[0]["content"] if messages and messages[0]["role"] == "system" else ""
+    m = _re.match(r"You are the (\w+) engine", sysmsg)
+    sysmsg = (m.group(1) + " engine") if m else ""
     last = messages[-1]["content"]
     if "You are a router" in last:
         return "reasoning"
@@ -129,7 +132,7 @@ class HubTests(unittest.TestCase):
         c["hybrid"]["escalate_chars"] = 100
         r = self.engines.ask("solve this: " + "x" * 300, engine="reasoning", cfg=c, save=False)
         self.assertEqual(r["via"], "api")
-        self.assertIn("escalated to API", r["notes"])
+        self.assertTrue(any("API" in n for n in r["notes"]), r["notes"])
 
     def test_handoff_brain_to_reasoning(self):
         r = self.engines.ask("handoff please", engine="brain", cfg=self.cfg("local"), save=False)
@@ -184,7 +187,7 @@ class HubTests(unittest.TestCase):
             urllib.request.urlopen(bad)
         self.assertEqual(e.exception.code, 403)
         st = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/status", headers={"X-AIO-Token": srv.token})))
-        self.assertEqual([e["name"] for e in st["engines"]], ["brain", "research", "tools", "reasoning"])
+        self.assertEqual([e["name"] for e in st["engines"]], ["brain", "research", "tools", "reasoning", "team", "coding", "documents", "vision", "voice", "image", "forex", "browser"])
         self.assertNotIn(DUMMY_KEY, json.dumps(st))
         srv.shutdown()
 

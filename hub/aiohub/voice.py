@@ -1,0 +1,135 @@
+"""Voice agent backend: offline speech-to-text (faster-whisper, CPU int8) and offline text-to-speech (Piper).
+Models/binaries live under AIO_ROOT (models/whisper, models/piper, runtime/piper, runtime/pylibs) so the drive is portable.
+The whisper model is loaded on first use and freed after `idle` seconds."""
+import io, os, re, subprocess, sys, threading, time, wave
+from . import config
+
+EXE = ".exe" if os.name == "nt" else ""
+_MODEL = {"m": None, "name": None, "last": 0.0}
+_LOCK = threading.Lock()
+IDLE_SECONDS = 300
+
+
+class VoiceUnavailable(Exception):
+    pass
+
+
+def _pylibs():
+    p = os.path.join(config.root(), "runtime", "pylibs")
+    if os.path.isdir(p) and p not in sys.path:
+        sys.path.insert(0, p)
+
+
+def stt_available(cfg):
+    _pylibs()
+    d = os.path.join(config.root(), "models", "whisper", cfg["engines"]["voice"].get("stt_model", "base.en"))
+    try:
+        import importlib.util
+        return os.path.exists(os.path.join(d, "model.bin")) and importlib.util.find_spec("faster_whisper") is not None
+    except Exception:
+        return False
+
+
+def piper_paths(cfg):
+    v = cfg["engines"]["voice"].get("voice", "en_GB-alan-medium")
+    exe = os.path.join(config.root(), "runtime", "piper", "piper" + EXE)
+    model = os.path.join(config.root(), "models", "piper", v + ".onnx")
+    return exe, model
+
+
+def tts_available(cfg):
+    exe, model = piper_paths(cfg)
+    return os.path.exists(exe) and os.path.exists(model)
+
+
+def _read_wav(data):
+    """WAV bytes -> mono float32 numpy array at 16 kHz (linear resample if needed)."""
+    import numpy as np
+    with wave.open(io.BytesIO(data)) as w:
+        ch, sw, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+        raw = w.readframes(n)
+    if sw == 2:
+        a = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sw == 1:
+        a = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128) / 128.0
+    elif sw == 4:
+        a = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        raise ValueError("unsupported WAV sample width")
+    if ch > 1:
+        a = a.reshape(-1, ch).mean(axis=1)
+    if sr != 16000 and len(a):
+        a = np.interp(np.linspace(0, len(a) - 1, int(len(a) * 16000 / sr)), np.arange(len(a)), a).astype(np.float32)
+    return a
+
+
+def _unload_later():
+    def check():
+        with _LOCK:
+            if _MODEL["m"] is not None and time.time() - _MODEL["last"] >= IDLE_SECONDS - 1:
+                _MODEL["m"] = None
+    t = threading.Timer(IDLE_SECONDS, check)
+    t.daemon = True
+    t.start()
+
+
+def transcribe(cfg, wav_bytes, language=None):
+    """Return {text, seconds, language}. Raises VoiceUnavailable when faster-whisper or its model is missing."""
+    if not stt_available(cfg):
+        raise VoiceUnavailable("speech-to-text not installed (add-on 'voice'): needs faster-whisper + model in models/whisper")
+    from faster_whisper import WhisperModel
+    name = cfg["engines"]["voice"].get("stt_model", "base.en")
+    audio = _read_wav(wav_bytes)
+    if len(audio) < 1600:
+        return {"text": "", "seconds": 0.0, "language": language or "en"}
+    t0 = time.time()
+    with _LOCK:
+        if _MODEL["m"] is None or _MODEL["name"] != name:
+            _MODEL["m"] = WhisperModel(os.path.join(config.root(), "models", "whisper", name), device="cpu",
+                                       compute_type="int8", cpu_threads=min(8, os.cpu_count() or 4))
+            _MODEL["name"] = name
+            _unload_later()
+        _MODEL["last"] = time.time()
+        segs, info = _MODEL["m"].transcribe(audio, language=language or ("en" if name.endswith(".en") else None),
+                                            beam_size=1, vad_filter=False, condition_on_previous_text=False)
+        text = " ".join(s.text.strip() for s in segs).strip()
+    return {"text": text, "seconds": round(time.time() - t0, 2), "language": info.language}
+
+
+def _clean_for_speech(text):
+    text = re.sub(r"```.*?```", " code block omitted. ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"\[(\d+)\]", "", text)                       # citation markers
+    text = re.sub(r"https?://\S+", "link", text)
+    text = re.sub(r"[*_#>|~]+", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def synthesize(cfg, text):
+    """Return WAV bytes. Raises VoiceUnavailable when Piper or the voice file is missing."""
+    if not tts_available(cfg):
+        raise VoiceUnavailable("text-to-speech not installed (add-on 'voice'): needs runtime/piper + models/piper voice")
+    text = _clean_for_speech(text)[:1500]
+    if not text:
+        raise ValueError("nothing to say")
+    exe, model = piper_paths(cfg)
+    speed = float(cfg["engines"]["voice"].get("speed", 1.0)) or 1.0
+    p = subprocess.run([exe, "--model", model, "--length_scale", str(round(1.0 / speed, 3)), "--output_file", "-"],
+                       input=text.encode("utf-8"), capture_output=True, cwd=os.path.dirname(exe), timeout=120)
+    if p.returncode != 0 or len(p.stdout) < 100:
+        # some Piper builds can't write to stdout: fall back to a temp file
+        tmp = os.path.join(config.data_dir("outputs"), "tts-%d.wav" % int(time.time() * 1000))
+        p = subprocess.run([exe, "--model", model, "--length_scale", str(round(1.0 / speed, 3)), "--output_file", tmp],
+                           input=text.encode("utf-8"), capture_output=True, cwd=os.path.dirname(exe), timeout=120)
+        if p.returncode != 0 or not os.path.exists(tmp):
+            raise VoiceUnavailable("Piper failed: " + p.stderr.decode("utf-8", "replace")[-200:])
+        with open(tmp, "rb") as f:
+            data = f.read()
+        os.remove(tmp)
+        return data
+    return p.stdout
+
+
+def split_sentences(text):
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
+    return [p for p in parts if p.strip()]
