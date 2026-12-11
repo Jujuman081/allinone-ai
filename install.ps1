@@ -43,7 +43,7 @@ function Out-Msg {
 function Show-Brand {
   Out-Msg ""
   Out-Msg "  +----------------------------------------------------+" Magenta
-  Out-Msg "  |  AIO Hub v2.3  local + API AI assistant, 15 agents  |" Magenta
+  Out-Msg "  |  AIO Hub v2.4  local + API AI assistant, 15+ agents  |" Magenta
   Out-Msg "  |  Built by  J U J U M A N   (MIT licence)            |" Cyan
   Out-Msg "  +----------------------------------------------------+" Magenta
   Out-Msg ""

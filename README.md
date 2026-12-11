@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.3: one assistant, fifteen cooperating agents, local + API, USB-portable
+# AIO Hub v2.4: one assistant, fifteen+ cooperating agents, self-extension, local + API, USB-portable
 
 </div>
 
@@ -69,6 +69,25 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 💹 **Forex** *(add-on)* | quotes, SMA/EMA/RSI/MACD/Bollinger/ATR/support-resistance, ATR-sized trade ideas, backtests, walk-forward, paper account, **gated live auto-trading** | Qwen3 | – | optional |
 
 Translator and Scheduler are core agents; the Screen helper is core too but **off until you switch it on** in Settings. Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
+
+### What's new in v2.4
+**Self-extension.** Ask the assistant to build a new tool for itself and it will:
+
+1. Screen the request (same guardrails as everywhere else — cannot be turned off by this feature)
+2. Scaffold `data/extensions/<name>/` (manifest, `main.py`, `test.py`, skill)
+3. Generate the code (coding engine when available, otherwise a safe stdlib template)
+4. Re-screen the generated source and run the tests in a sandbox subprocess
+5. Register and enable it **only if tests pass** — it then appears as an engine card and pill
+
+Manage enable / disable / remove in **Settings → Self-built extensions**. Every build is appended to `data/extensions/build-log.jsonl`.
+
+**Exact chat phrasing examples:**
+- `build me a tool that converts CSV to JSON`
+- `create an extension called unit-convert that converts km to miles`
+- `build yourself a module named invoice-sum that totals numbers I paste`
+- `list my extensions` · `disable the extension unit-convert` · `remove the extension unit-convert`
+
+Legitimate productivity tools, converters, API helpers and document processors only. Spyware, malware, covert device-access tools, and any request to remove/bypass the guardrails (including "abliterated" models) are refused; the refusal logic is locked and cannot be removed by a self-built extension.
 
 ### What's new in v2.3 (the final planned release)
 

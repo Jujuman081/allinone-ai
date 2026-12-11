@@ -86,7 +86,13 @@ def score(text):
 
 
 def enabled_engines(cfg):
-    return [e for e in ENGINES if config.addon_enabled(cfg, e)]
+    from . import selfext
+    out = [e for e in ENGINES if config.addon_enabled(cfg, e)]
+    for e in selfext.list_enabled():
+        if e["name"] not in out:
+            out.append(e["name"])
+            ENGINE_HELP.setdefault(e["name"], e.get("description") or e["name"])
+    return out
 
 
 def classify_llm(cfg, text, allowed):
@@ -107,6 +113,20 @@ def route(cfg, text, use_llm=None, has_image=False, has_audio=False):
     if has_audio and "voice" in allowed:
         return "voice", "audio attached"
     s = {e: v for e, v in score(text).items() if e in allowed}
+    # self-built extensions: score by overlap of their trigger words with the request
+    try:
+        from . import selfext
+        tw = set(re.findall(r"[a-z0-9]{3,}", (text or "").lower()))
+        for e in selfext.list_enabled():
+            if e["name"] not in allowed:
+                continue
+            trig = set((e.get("use_when") or e.get("description") or e["name"]).lower().split())
+            trig |= set(e["name"].replace("-", " ").split())
+            shared = len(tw & {x for x in trig if len(x) >= 3})
+            if shared:
+                s[e["name"]] = s.get(e["name"], 0) + shared * 2
+    except Exception:
+        pass
     mode = use_llm if use_llm is not None else cfg.get("router", {}).get("llm", "ambiguous")
     top = max(s.values()) if s else 0
     if top == 0:

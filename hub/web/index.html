@@ -172,7 +172,7 @@ body.reduce #splash{display:none}
 </style></head><body>
 <div id="splash"><div class="logo">AIO <b>Hub</b></div><div class="ringl"></div><div class="by">Built by <span class="brandmark">JUJUMAN</span></div><div class="ld"><i></i></div><div class="sub" id="splashmsg">starting engines…</div></div>
 <aside>
-  <h1>AIO <b>Hub</b></h1><div class="sub">15 agents · local + API · <span id="ver"></span></div>
+  <h1>AIO <b>Hub</b></h1><div class="sub">15+ agents · local + API · self-extend · <span id="ver"></span></div>
   <button class="new" onclick="newChat()">+ New chat</button>
   <h2>History</h2><div id="sessions"></div>
   <h2>Skills</h2><div id="skills"></div>
@@ -280,6 +280,11 @@ body.reduce #splash{display:none}
   <div class="row"><label style="margin:0"><input type="checkbox" id="s_remote" style="width:auto"> Accept remote (tunnel) connections from Full-control phones</label></div>
   <h2>System check</h2><div class="sub">Looks for the things that break USB / Windows installs (drive format, path length, ports, firewall, certificate fallback).</div>
   <div class="row"><button id="s_doctor">Run system check</button><span class="sub" id="s_doctormsg"></span></div><div id="s_doctorout"></div>
+  <h2>Self-built extensions</h2>
+  <div class="sub">Ask in chat: <code>build me a tool that converts CSV to JSON</code>. AIO Hub scaffolds the tool, generates code, runs sandbox tests, and only enables it when tests pass. It shows up as an engine card and pill. Guardrails stay on: this feature cannot remove them and will not build spyware or malware.</div>
+  <div id="s_extlist" class="sub">Loading…</div>
+  <details style="margin-top:8px"><summary>Build log</summary><pre id="s_extlog" style="max-height:180px;overflow:auto;font-size:11px"></pre></details>
+  <div class="row" style="margin-top:6px"><input id="s_extbuild" placeholder="build me a tool that …" style="flex:1;min-width:200px"><button id="s_extgo">Build</button><span class="sub" id="s_extmsg"></span></div>
   <h2>Full PC access (tools agent)</h2>
   <div class="warnbox">OFF by default. When ON the tools agent can read/write files anywhere and run shell commands beyond the sandbox. It still asks you to approve deleting, formatting, registry/system changes, installs/uninstalls and shutdowns. Every command is logged to data/logs/commands.jsonl. Spyware, keylogger, credential-theft and malware requests are refused regardless. A mistake by the AI can still damage your files: keep backups.</div>
   <div class="row" style="margin-top:6px"><label style="margin:0"><input type="checkbox" id="s_full" style="width:auto"> Full PC access</label><input id="s_phrase" placeholder="type the confirmation phrase to turn ON" style="flex:1"></div><div class="sub" id="s_phr"></div>
@@ -459,7 +464,7 @@ $("kill").onclick=async()=>{const r=await api("/api/forex/live/kill",{});alert("
 setInterval(()=>{if($("forexv").classList.contains("show"))trader()},15000);
 // ---------- settings
 async function openSettings(){SETT=await api("/api/settings");$("s_think").value=SETT.thinking.default;$("s_prof").value=SETT.profile;$("s_full").checked=SETT.full_access;$("s_reduce").checked=RM();$("s_phrase").value="";const W=SETT.wake||{};$("s_wenable").checked=!!W.enabled;$("s_wname").value=W.name||"";$("s_wsens").value=W.sensitivity??70;$("s_wsv").textContent=$("s_wsens").value;$("s_weng").value=W.engine||"whisper";$("s_wchime").checked=W.chime!==false;$("s_wres").textContent=W.available?"":"Wake word needs the Voice add-on (aio-hub addons install voice).";$("s_wenable").disabled=!W.available;$("s_phr").textContent="Phrase: "+SETT.full_phrase;
- tierUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");v22Settings();$("dlg").showModal()}
+ tierUI();extUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");v22Settings();$("dlg").showModal()}
 $("s_save").onclick=async()=>{const lim={};$("s_lim").querySelectorAll("input").forEach(i=>{const o=SETT.forex.live[i.dataset.k];if(String(o)!=i.value)lim[i.dataset.k]=i.value});
  const mods={};$("s_eng").querySelectorAll("input").forEach(i=>{if(SETT.models[i.dataset.e]!=i.value)mods[i.dataset.e]=i.value});const b={light_model:$("s_light").value,deep_model:$("s_deep").value,wake:{enabled:$("s_wenable").checked,name:$("s_wname").value,sensitivity:+$("s_wsens").value,engine:$("s_weng").value,chime:$("s_wchime").checked},thinking:$("s_think").value,profile:$("s_prof").value,full_access:$("s_full").checked,phrase:$("s_phrase").value};if(Object.keys(lim).length)b.live_limits=lim;if(Object.keys(mods).length)b.models=mods;
  localStorage.setItem("aio_reduce",$("s_reduce").checked?"1":"0");applyReduce();const r=await api("/api/settings",b);$("s_msg").textContent=r.error?r.error:"Saved.";if(!r.error){MODE=b.thinking;loadStatus();wakeApply(r.wake||b.wake)}};
@@ -486,6 +491,16 @@ function tierUI(){const T=SETT.tiers||[];$("s_tiers").innerHTML=`<table><tr><th>
  $("s_eng").innerHTML=Object.entries(SETT.models||{}).map(([e,m])=>`<div><label>${esc(e)}</label><input list="modellist" data-e="${esc(e)}" value="${esc(m)}"></div>`).join("");
  const pl=Object.entries(SETT.pulls||{}).map(([k,v])=>`${k}: ${v.state}${v.error?" ("+v.error+")":""}`).join(" · ");$("s_models").textContent=pl}
 async function pullModel(t){const r=await api("/api/models/pull",{tag:t});$("s_models").textContent=r.error||`downloading ${t}… (reopen Settings to see progress)`}
+
+// ---------- self-built extensions (v2.4)
+function extUI(){const rows=SETT.extensions||[];$("s_extlist").innerHTML=rows.length?rows.map(e=>`<div class="job"><div class="jt"><div><b>${esc(e.name)}</b> <span class="badge ${e.enabled?"run":""}">${e.enabled?"ON":"off"}</span></div><div class="sub">${esc(e.description||"")}</div></div>
+ <button onclick="extAct('enable','${esc(e.name)}')" ${e.enabled?"disabled":""}>Enable</button>
+ <button onclick="extAct('disable','${esc(e.name)}')" ${e.enabled?"":"disabled"}>Disable</button>
+ <button class="kill" onclick="extAct('remove','${esc(e.name)}')">Remove</button></div>`).join(""):'<div class="sub">None yet. Build one in chat or type a request below.</div>';
+ const log=SETT.extension_log||[];$("s_extlog").textContent=log.length?log.map(x=>`${x.ts||""}  ${x.event||""}  ${x.name||""}  ${x.reason||x.note||x.error||""}`).join("\n"):"(empty)";}
+async function extAct(action,name){if(action==="remove"&&!confirm("Remove extension "+name+"?"))return;const r=await api("/api/extensions",{action,name});$("s_extmsg").textContent=r.error||(action+" "+name+" · ok");SETT=await api("/api/settings");extUI();loadStatus()}
+$("s_extgo").onclick=async()=>{const task=$("s_extbuild").value.trim();if(!task)return;$("s_extmsg").textContent="Building…";const r=await api("/api/extensions",{action:"build",task});$("s_extmsg").textContent=r.error||((r.text||"").slice(0,160));SETT=await api("/api/settings");extUI();loadStatus();if(!r.error)$("s_extbuild").value=""};
+
 $("s_tierapply").onclick=async()=>{const r=await api("/api/settings",{tier:$("s_tier").value});$("s_msg").textContent=r.error||"Tier applied. Download missing models with the links above.";SETT=await api("/api/settings");tierUI()};
 
 // ---------- Watch panel (live activity, browser/desktop view, controls, replay)

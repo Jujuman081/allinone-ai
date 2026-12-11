@@ -43,10 +43,19 @@ def status_payload():
                     "api_model": (ec.get("api_model") or api.get({"reasoning": "reasoning_model", "coding": "coding_model", "vision": "vision_model",
                                                                  "image": "image_model"}.get(e, "model"), "")) if api["key"] else "",
                     "runtime": ("openclaw" if e == "brain" and engines.openclaw_available(cfg) else "direct")})
+    try:
+        from . import selfext
+        for e in selfext.list_extensions():
+            eng.append({"name": e["name"], "help": e["description"] or "self-built extension", "enabled": e["enabled"],
+                        "mode": "extension", "local_model": "(self-built)", "api_model": "", "runtime": "extension",
+                        "self_built": True})
+    except Exception:
+        pass
     return {"version": __version__, "root": config.root(), "profile": cfg["profile"], "engines": eng, "checks": detect.checks(cfg),
             "portable": os.environ.get("AIO_PORTABLE") == "1", "thinking": cfg["thinking"]["default"],
             "light_model": cfg["thinking"]["light_model"], "full_access": bool(cfg["engines"]["tools"].get("full_access")),
-            "speak": True, "play_on_server": bool(cfg["scheduler"].get("play_on_server", True)), "wake": {**cfg["wake"], "available": _wake_ok(cfg)}}
+            "speak": True, "play_on_server": bool(cfg["scheduler"].get("play_on_server", True)), "wake": {**cfg["wake"], "available": _wake_ok(cfg)},
+            "extensions": __import__("aiohub.selfext", fromlist=["x"]).list_extensions()}
 
 
 TAG_RE = re.compile(r"^[A-Za-z0-9_.:\-/]{2,80}$")
@@ -226,7 +235,9 @@ class H(BaseHTTPRequestHandler):
                                     "scheduler": {k: cfg["scheduler"][k] for k in ("enabled", "os_notify", "play_on_server")},
                                     "translator": {"verify": cfg["engines"]["translator"].get("verify", "limited"), "african": cfg["engines"]["translator"].get("african", "auto"),
                                                    "nllb_size": cfg["engines"]["translator"].get("nllb_size", "auto")},
-                                    "phone": {"enabled": bool(cfg["phone"]["enabled"])}})
+                                    "phone": {"enabled": bool(cfg["phone"]["enabled"])},
+                                    "extensions": __import__("aiohub.selfext", fromlist=["x"]).list_extensions(),
+                                    "extension_log": __import__("aiohub.selfext", fromlist=["x"]).build_log(30)})
         if path == "/api/forex/chart":
             pair, iv = forex.norm_pair(q.get("pair", ["EURUSD"])[0]), q.get("interval", ["1d"])[0]
             cs, src = forex.candles(pair, iv, int(q.get("bars", ["160"])[0]))
@@ -246,6 +257,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, forex.paper_status())
         if path == "/api/forex/dashboard":
             return self._send(200, trader.dashboard(config.load_config()))
+        if path == "/api/extensions":
+            from . import selfext
+            return self._send(200, {"extensions": selfext.list_extensions(), "log": selfext.build_log(40)})
         return self._send(404, {"error": "not found"})
 
     def _watch_stream(self, since):
@@ -568,6 +582,20 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": docs.remove(b.get("name", ""))})
         if path == "/api/confirm":
             return self._send(200, engines.execute_pending(b.get("id", ""), bool(b.get("approve"))))
+        if path == "/api/extensions":
+            from . import selfext
+            act, name = (b.get("action") or "").lower(), (b.get("name") or "").strip().lower()
+            if act == "enable":
+                return self._send(200, {"ok": True, **selfext.set_enabled(name, True)})
+            if act == "disable":
+                return self._send(200, {"ok": True, **selfext.set_enabled(name, False)})
+            if act == "remove":
+                return self._send(200, {"ok": selfext.remove(name)})
+            if act == "build":
+                with _LOCK:
+                    r = selfext.build(cfg, b.get("task") or b.get("request") or "", source="settings")
+                return self._send(200, r)
+            return self._send(400, {"error": "action must be enable, disable, remove or build"})
         if path == "/api/settings":
             return self._send(200, self._settings(cfg, b))
         if path.startswith("/api/forex/"):

@@ -1,5 +1,11 @@
 # Changelog — built by JUJUMAN
 
+## v2.4.0
+- **Self-extension**: ask in chat and AIO Hub builds a new tool/engine for itself — scaffolds under `data/extensions/<name>/`, generates code (coding engine when available, safe stdlib template otherwise), runs sandbox tests, and only enables the extension when tests pass. It shows up as an engine card and pill. Manage enable / disable / remove in **Settings → Self-built extensions**; every build is logged to `data/extensions/build-log.jsonl`.
+- **Chat phrases**: `build me a tool that converts CSV to JSON`, `create an extension called unit-convert that converts km to miles`, `list my extensions`, `enable/disable/remove the extension NAME`.
+- **Hard safety (cannot be disabled by this feature)**: the same `guard` refusals apply; extra locked checks refuse spyware / malware / covert device-access requests and any request to remove, weaken or bypass the guardrails (including "abliterated"/jailbreak models). Generated code is re-screened (forbidden imports and patterns); extensions run in a subprocess and cannot modify `guard.py`, `selfext.py` or `data/config` secrets. The feature cannot turn its own lock off.
+- JUJUMAN branding unchanged. Tests: `hub/tests/test_v24.py`.
+
 ## v2.3.0 (final planned release)
 - **Phone Full control** (opt-in): second pairing level with its own QR code + PIN (PBKDF2), any agent from the phone, live **Watch stream** (SSE, long-poll fallback, browser frames, Pause/Resume/Stop), **Approve / Deny** cards for destructive tool actions and **every live forex trade** (`phone.confirm_live_trades`, default on; no answer = no trade), chat **history synced** with the desktop, progress notifications per step (system notification / in-page toast; Web Push **beta**, RFC 8291 verified with the test vector), installable **PWA**.
 - **Live call mode (beta)** over a WebSocket (own RFC 6455 implementation): VAD → Whisper → light mode → sentence-streamed Piper, narration of long tasks, barge-in, "stop" / "hang up" voice commands.

@@ -9,7 +9,7 @@ import base64, copy, json, os, re, shutil, subprocess, sys, threading, time, url
 from . import activity, config, guard, llm, memory, modes, router, skillgen, store, team, web
 from . import ENGINES
 
-HANDOFF_RE = re.compile(r"^\s*HANDOFF\s+(" + "|".join(ENGINES) + r")\s*:\s*(.+)", re.S | re.I)
+HANDOFF_RE = re.compile(r"^\s*HANDOFF\s+([a-z][a-z0-9-]{1,30})\s*:\s*(.+)", re.S | re.I)
 URL_RE = re.compile(r"https?://[^\s)>\]\"']+")
 
 
@@ -1082,6 +1082,22 @@ ADDON_HELP = {"coding": "Qwen2.5-Coder 7B (4.7 GB)", "documents": "nomic-embed-t
               "screen": "turn on in Settings (needs the Vision add-on)"}
 
 
+# ------------------------------------------------------------------ self-extension (v2.4)
+def _all_engine_names(cfg=None):
+    """Built-in engines plus enabled self-built extensions."""
+    from . import selfext
+    names = list(ENGINES)
+    for e in selfext.list_enabled():
+        if e["name"] not in names:
+            names.append(e["name"])
+    return names
+
+
+def run_extension(cfg, task, session, skill=None, req=None, name=None):
+    from . import selfext
+    return selfext.run(cfg, name or (req or {}).get("extension") or "unknown", task, session, req)
+
+
 # ------------------------------------------------------------------ orchestrator
 def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=True, mode=None, images=None, audio=None,
         source="text", on_token=None, on_notice=None, on_meta=None):
@@ -1107,6 +1123,7 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
     run_state, run_note = "done", ""
     try:
         task = task or ""
+        from . import selfext as _selfext
         bad = guard.screen(task)
         transcript = None
         if audio and not task.strip():                                     # speech in: transcribe first, then answer by voice rules
@@ -1119,6 +1136,10 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
             result.update(engine="guard", route="guardrail", text=guard.refusal(bad), via="guard", model="-", mode="-")
         elif not task.strip() and not images:
             result.update(engine="brain", route="-", text="I didn't catch anything. Try again.", via="-", model="-", mode="-")
+        elif not images and (_sx := _selfext.handle_chat(cfg, task, source)) is not None:
+            result.update(engine=_sx.get("engine", "selfext"), route=_sx.get("route", "self-extension"),
+                          text=_sx.get("text", ""), via=_sx.get("via", "built-in"), model=_sx.get("model", "-"),
+                          mode="-", steps=_sx.get("steps", []))
         else:
             llm.RUN.memory = memory.context(cfg, task, sid) if not source == "schedule" else ""
             allowed_now = router.enabled_engines(cfg)
@@ -1146,7 +1167,7 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                 why = "chosen by user"
                 if engine == "team":
                     req["explicit_team"] = True
-            if engine not in ENGINES:
+            if engine not in ENGINES and not _selfext.is_extension(engine):
                 raise ValueError(f"unknown engine {engine}")
             result["route"] = why
             if not config.addon_enabled(cfg, engine) and (source in ("schedule", "phone") or engine == "screen"):
@@ -1170,7 +1191,8 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                     if th_mode == "deep" and source == "voice" and on_notice:
                         on_notice(cfg["thinking"].get("notice", "Let me think about that."))
                     req["req_mode"] = req_mode
-                    r = RUNNERS[engine](cfg, cur_task, session, skill, req)
+                    r = (RUNNERS[engine](cfg, cur_task, session, skill, req) if engine in RUNNERS
+                         else run_extension(cfg, cur_task, session, skill, {**(req or {}), "extension": engine}, name=engine))
                     if r.get("low_confidence") and llm.RUN.allow_escalate and not llm.RUN.streamed or \
                             (r.get("low_confidence") and llm.RUN.allow_escalate and "asked for deep" in r["low_confidence"]):
                         if on_notice:
@@ -1178,13 +1200,16 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                         result.setdefault("escalations", []).append({"engine": engine, "reason": r["low_confidence"]})
                         llm.RUN.mode, llm.RUN.allow_escalate, th_mode = "deep", False, "deep"
                         meta(engine=engine, route=why, mode="deep", mode_reason="escalated: " + r["low_confidence"])
-                        r = RUNNERS[engine](cfg, cur_task, session, skill, req)
+                        r = (RUNNERS[engine](cfg, cur_task, session, skill, req) if engine in RUNNERS
+                         else run_extension(cfg, cur_task, session, skill, {**(req or {}), "extension": engine}, name=engine))
                     r["mode"], r["mode_reason"] = th_mode, th_why
                     for h in r.pop("inner_handoffs", []) or []:
                         result["handoffs"].append(h)
                     m = HANDOFF_RE.match(r.get("text", ""))
-                    if m and hop < int(cfg["router"].get("max_handoffs", 2)) and m.group(1).lower() not in visited \
-                            and config.addon_enabled(cfg, m.group(1).lower()):
+                    _nxt = m.group(1).lower() if m else ""
+                    _hop_ok = m and hop < int(cfg["router"].get("max_handoffs", 2)) and _nxt not in visited and (
+                        (_nxt in ENGINES and config.addon_enabled(cfg, _nxt)) or _selfext.is_extension(_nxt))
+                    if _hop_ok:
                         nxt, sub = m.group(1).lower(), m.group(2).strip()
                         result["handoffs"].append({"from": engine, "to": nxt, "task": sub[:300]})
                         activity.emit("handoff", **{"from": engine, "to": nxt, "task": sub[:200]})
