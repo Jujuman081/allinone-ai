@@ -1,5 +1,11 @@
 # Changelog — built by JUJUMAN
 
+## v2.5.0
+- **Model installer**: install models from chat (`install qwen2.5-coder:14b`, `install model <Hugging Face GGUF URL>`) or in **Settings → Models · installer**, which has a **custom paste field** for any Ollama tag or Hugging Face GGUF URL / repo, a **recommended list** in tiers 4B/8B/14B/32B/70B with RAM/VRAM detection (32 GB machines see 32B as available/recommended), and an **installed models** table with assign-to-engine and remove. Chat also supports `list models`, `recommended models`, `assign <model> to <engine>`, `remove model <name>`.
+- **Always-on screen for safety-removed builds**: tag, repo, URL, Ollama manifest/system prompt/template, Hugging Face model-card metadata and GGUF header are checked before download; abliterated / ablated / uncensored / jailbroken / no-guardrails / safety-removed builds and the uncensored Dolphin family are refused on every path (chat, paste field, Downloads tab, pull endpoint, download worker, engine model assignment). Not disableable from the app. Standard models are unaffected.
+- Hugging Face GGUF repos/URLs are downloaded directly (Q4_K_M preferred, or the requested quant) and registered with Ollama.
+- Existing guardrails, including the v2.4 self-extension guardrail, unchanged. JUJUMAN branding unchanged. Tests: `hub/tests/test_v25.py`.
+
 ## v2.4.0
 - **Self-extension**: ask in chat and AIO Hub builds a new tool/engine for itself — scaffolds under `data/extensions/<name>/`, generates code (coding engine when available, safe stdlib template otherwise), runs sandbox tests, and only enables the extension when tests pass. It shows up as an engine card and pill. Manage enable / disable / remove in **Settings → Self-built extensions**; every build is logged to `data/extensions/build-log.jsonl`.
 - **Chat phrases**: `build me a tool that converts CSV to JSON`, `create an extension called unit-convert that converts km to miles`, `list my extensions`, `enable/disable/remove the extension NAME`.

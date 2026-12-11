@@ -251,6 +251,16 @@ body.reduce #splash{display:none}
   <label>Light model (fast replies, voice)</label><input id="s_light" list="modellist" style="width:100%">
   <label>Deep model (hard tasks; blank = each engine's own model)</label><input id="s_deep" list="modellist" style="width:100%">
   <div id="s_eng" class="grid"></div><datalist id="modellist"></datalist><div class="sub" id="s_models"></div>
+  <h2 id="s_models_h">Models · installer</h2>
+  <div class="sub" id="mi_hw">Detecting hardware…</div>
+  <div class="sub">In chat: <code>install qwen2.5-coder:14b</code> · <code>install model &lt;Hugging Face GGUF URL&gt;</code> · <code>list models</code> · <code>recommended models</code> · <code>assign qwen2.5-coder:14b to coding</code> · <code>remove model NAME</code>.</div>
+  <label for="mi_custom"><b>Install a custom model</b> — paste any Ollama model tag (e.g. <code>qwen2.5-coder:14b</code>) or a Hugging Face GGUF URL / repo (e.g. <code>https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF</code> or <code>hf.co/owner/repo:Q4_K_M</code>)</label>
+  <div class="row"><input id="mi_custom" placeholder="qwen2.5-coder:14b  or  https://huggingface.co/owner/repo/resolve/main/model-Q4_K_M.gguf" style="flex:1;min-width:240px" spellcheck="false"><button id="mi_install" class="new" style="width:auto">Install</button></div>
+  <div class="sub" id="mi_msg"></div>
+  <div class="sub">Always on: safety-removed builds (abliterated, uncensored, jailbroken, "no-guardrails", uncensored Dolphin…) are refused, in chat and here. Standard models install normally.</div>
+  <h3 style="margin:10px 0 4px">Recommended models</h3><div id="mi_rec" class="sub">Loading…</div>
+  <h3 style="margin:10px 0 4px">Installed models</h3><div id="mi_inst" class="sub">Loading…</div>
+  <div class="sub" id="mi_jobs"></div>
   <h2>About</h2><div class="sub">AIO Hub <span id="ver3"></span> · Built by <b class="brandmark">JUJUMAN</b> · MIT licence · all processing stays on your computer unless you add an API key.</div><h2>Appearance</h2><div class="row"><label style="margin:0"><input type="checkbox" id="s_reduce" style="width:auto"> Reduce animations</label><span class="sub" style="margin:0">(also follows your system's reduced-motion setting)</span></div>
   <h2>Wake word (always listening)</h2>
   <div class="sub">100% local. Off by default. When ON, the browser listens for loud-enough speech, sends only that short clip to your own hub, which checks it for the name below and throws it away. Nothing is stored except a rolling buffer of under 1 s in memory.</div>
@@ -464,7 +474,7 @@ $("kill").onclick=async()=>{const r=await api("/api/forex/live/kill",{});alert("
 setInterval(()=>{if($("forexv").classList.contains("show"))trader()},15000);
 // ---------- settings
 async function openSettings(){SETT=await api("/api/settings");$("s_think").value=SETT.thinking.default;$("s_prof").value=SETT.profile;$("s_full").checked=SETT.full_access;$("s_reduce").checked=RM();$("s_phrase").value="";const W=SETT.wake||{};$("s_wenable").checked=!!W.enabled;$("s_wname").value=W.name||"";$("s_wsens").value=W.sensitivity??70;$("s_wsv").textContent=$("s_wsens").value;$("s_weng").value=W.engine||"whisper";$("s_wchime").checked=W.chime!==false;$("s_wres").textContent=W.available?"":"Wake word needs the Voice add-on (aio-hub addons install voice).";$("s_wenable").disabled=!W.available;$("s_phr").textContent="Phrase: "+SETT.full_phrase;
- tierUI();extUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");v22Settings();$("dlg").showModal()}
+ tierUI();extUI();miUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");v22Settings();$("dlg").showModal()}
 $("s_save").onclick=async()=>{const lim={};$("s_lim").querySelectorAll("input").forEach(i=>{const o=SETT.forex.live[i.dataset.k];if(String(o)!=i.value)lim[i.dataset.k]=i.value});
  const mods={};$("s_eng").querySelectorAll("input").forEach(i=>{if(SETT.models[i.dataset.e]!=i.value)mods[i.dataset.e]=i.value});const b={light_model:$("s_light").value,deep_model:$("s_deep").value,wake:{enabled:$("s_wenable").checked,name:$("s_wname").value,sensitivity:+$("s_wsens").value,engine:$("s_weng").value,chime:$("s_wchime").checked},thinking:$("s_think").value,profile:$("s_prof").value,full_access:$("s_full").checked,phrase:$("s_phrase").value};if(Object.keys(lim).length)b.live_limits=lim;if(Object.keys(mods).length)b.models=mods;
  localStorage.setItem("aio_reduce",$("s_reduce").checked?"1":"0");applyReduce();const r=await api("/api/settings",b);$("s_msg").textContent=r.error?r.error:"Saved.";if(!r.error){MODE=b.thinking;loadStatus();wakeApply(r.wake||b.wake)}};
@@ -491,6 +501,24 @@ function tierUI(){const T=SETT.tiers||[];$("s_tiers").innerHTML=`<table><tr><th>
  $("s_eng").innerHTML=Object.entries(SETT.models||{}).map(([e,m])=>`<div><label>${esc(e)}</label><input list="modellist" data-e="${esc(e)}" value="${esc(m)}"></div>`).join("");
  const pl=Object.entries(SETT.pulls||{}).map(([k,v])=>`${k}: ${v.state}${v.error?" ("+v.error+")":""}`).join(" · ");$("s_models").textContent=pl}
 async function pullModel(t){const r=await api("/api/models/pull",{tag:t});$("s_models").textContent=r.error||`downloading ${t}… (reopen Settings to see progress)`}
+
+// ---------- model installer (v2.5)
+let MI=null,MI_TIMER=null;
+async function miUI(){MI=await api("/api/models");if(!MI||MI.error){$("mi_hw").textContent=(MI&&MI.error)||"could not load models";return}
+ const h=MI.hardware||{};$("mi_hw").textContent=`This machine: ${h.ram_gb} GB RAM${h.gpu?` · ${h.gpu} (${h.vram_gb} GB VRAM)`:" · no dedicated GPU detected"} · recommended tier: ${String(h.recommended_tier||"").toUpperCase()}`;
+ const R=MI.recommended||[];let last="";
+ $("mi_rec").innerHTML=`<table><tr><th>Tier</th><th>Model</th><th>Role</th><th>Size</th><th>This machine</th><th></th></tr>`+R.map(r=>{const t=r.tier!=last?`<b>${esc(r.tier.toUpperCase())}</b>${r.tier_recommended?' <span class="tag t-forex">recommended</span>':""}`:"";last=r.tier;
+  return `<tr><td>${t}</td><td>${esc(r.model)}</td><td>${esc(r.role)}</td><td>${esc(r.gb)} GB</td><td class="${r.status=="comfortable"?"pos":r.status=="tight"?"":"neg"}">${r.fits?"available":"too big"} · ${esc(r.status)}</td><td>${r.installed?"installed":`<a href="#" onclick="miInstall('${esc(r.model)}');return false">install</a>`}</td></tr>`}).join("")+"</table>";
+ const E=MI.engines||[];
+ $("mi_inst").innerHTML=(MI.installed||[]).length?`<table><tr><th>Model</th><th>Size</th><th>Used by</th><th>Assign to engine</th><th></th></tr>`+(MI.installed||[]).map(m=>`<tr><td>${esc(m.name)}</td><td>${m.size_gb!=null?esc(m.size_gb)+" GB":""}</td><td>${esc((m.used_by||[]).join(", "))}</td><td><select data-m="${esc(m.name)}" onchange="if(this.value){miAssign(this.dataset.m,this.value);this.value=''}"><option value="">assign…</option>${E.map(e=>`<option value="${esc(e)}">${esc(e)}</option>`).join("")}</select></td><td><a href="#" onclick="miRemove('${esc(m.name)}');return false">remove</a></td></tr>`).join("")+"</table>":"No models installed yet.";
+ const J=(MI.jobs||[]).filter(j=>j.state!="done");$("mi_jobs").textContent=J.length?J.map(j=>`${j.name}: ${j.state} ${j.pct}%${j.error?" ("+j.error+")":""}`).join(" · "):"";
+ clearTimeout(MI_TIMER);if(J.some(j=>j.state=="running"||j.state=="queued")&&$("dlg").open)MI_TIMER=setTimeout(miUI,2500)}
+async function miInstall(ref){ref=(ref||"").trim();if(!ref)return;$("mi_msg").textContent="Checking "+ref+"…";const r=await api("/api/models",{action:"install",ref});
+ $("mi_msg").textContent=r.error||r.message||"";if(r.refused)$("mi_msg").style.color="var(--bad)";else $("mi_msg").style.color="";if(r.ok&&!r.message?.includes("already")){$("mi_custom").value="";toast("Model install",r.message||ref)}miUI();loadDl()}
+async function miRemove(n){if(!confirm("Remove model "+n+" from this computer?"))return;const r=await api("/api/models",{action:"remove",name:n});$("mi_msg").textContent=r.error||r.message||"";miUI()}
+async function miAssign(n,e){const r=await api("/api/models",{action:"assign",name:n,engine:e});$("mi_msg").textContent=r.error||r.message||"";miUI();SETT=await api("/api/settings");tierUI()}
+$("mi_install").onclick=()=>miInstall($("mi_custom").value);
+$("mi_custom").onkeydown=e=>{if(e.key=="Enter"){e.preventDefault();miInstall($("mi_custom").value)}};
 
 // ---------- self-built extensions (v2.4)
 function extUI(){const rows=SETT.extensions||[];$("s_extlist").innerHTML=rows.length?rows.map(e=>`<div class="job"><div class="jt"><div><b>${esc(e.name)}</b> <span class="badge ${e.enabled?"run":""}">${e.enabled?"ON":"off"}</span></div><div class="sub">${esc(e.description||"")}</div></div>

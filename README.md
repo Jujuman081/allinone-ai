@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.4: one assistant, fifteen+ cooperating agents, self-extension, local + API, USB-portable
+# AIO Hub v2.5: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
 
 </div>
 
@@ -69,6 +69,21 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 💹 **Forex** *(add-on)* | quotes, SMA/EMA/RSI/MACD/Bollinger/ATR/support-resistance, ATR-sized trade ideas, backtests, walk-forward, paper account, **gated live auto-trading** | Qwen3 | – | optional |
 
 Translator and Scheduler are core agents; the Screen helper is core too but **off until you switch it on** in Settings. Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
+
+### What's new in v2.5
+**Model installer.** Install local models yourself, from chat or from **Settings → Models · installer**:
+
+- **Custom model field** (Settings → Models · installer → *Install a custom model*): paste any Ollama model tag (e.g. `qwen2.5-coder:14b`) or a Hugging Face GGUF URL / repo (e.g. `https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF`, a direct `…/resolve/main/<file>.gguf` link, or `hf.co/owner/repo:Q4_K_M`) and press **Install**.
+- **Recommended models** in tiers 4B / 8B / 14B / 32B / 70B (standard mainstream models only). AIO Hub detects RAM and GPU memory and marks which tiers fit and which tier is recommended (a 32 GB machine sees the 32B tier as available and recommended).
+- **Installed models**: see size and which engines use each model, **assign** a model to an engine (or to light / deep), **remove** a model.
+- Installs go through the Downloads queue (progress, pause/resume, free-disk check).
+
+**Chat phrasing:**
+- `install qwen2.5-coder:14b` · `install model https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF`
+- `list models` · `recommended models`
+- `assign qwen2.5-coder:14b to coding` · `remove model qwen2.5-coder:14b`
+
+**Always-on model screen:** every install request (chat, the custom field, the Downloads tab and the older pull endpoint) is checked before anything is downloaded: the tag / repo / URL (including URL-encoded and look-alike spellings), the Ollama manifest, system prompt and template, and for Hugging Face the model-card metadata and the GGUF header. Builds that advertise removed safety training — abliterated / ablated, uncensored / decensored, jailbroken, "no-guardrails", safety/refusal removed, the uncensored Dolphin family and a maintainable blocklist (extra entries can be *added* in `data/config/model-blocklist.txt`, never removed) — are refused with a clear message. Standard models install normally. There is no setting that turns this screen off. Hugging Face GGUF files are downloaded directly and registered with Ollama (`ollama create`), so the bundled runtime works too.
 
 ### What's new in v2.4
 **Self-extension.** Ask the assistant to build a new tool for itself and it will:

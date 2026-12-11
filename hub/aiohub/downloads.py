@@ -219,7 +219,14 @@ def _run(j):
         if need > 0.05 and free_gb() < need:
             raise RuntimeError(f"not enough free disk space: need about {need:.1f} GB, {free_gb():.1f} GB free")
         if j["kind"] == "model":
+            from . import models as _models            # always-on screen, also for jobs restored from history
+            _why = _models.screen(j["name"])
+            if _why:
+                raise _models.ModelRefused(_models.refusal_message(j["name"], _why))
             addons.pull_ollama([j["name"]])
+        elif j["kind"] == "model_install":
+            from . import models as _models
+            _models.perform(j, progress, should_stop)
         elif j["kind"] == "addon":
             addons.install(j["args"]["names"], log=lambda *a, **k: j.__setitem__("note", " ".join(str(x) for x in a)[-160:]))
         elif j["kind"] == "nllb":

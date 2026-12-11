@@ -1136,6 +1136,9 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
             result.update(engine="guard", route="guardrail", text=guard.refusal(bad), via="guard", model="-", mode="-")
         elif not task.strip() and not images:
             result.update(engine="brain", route="-", text="I didn't catch anything. Try again.", via="-", model="-", mode="-")
+        elif not images and (_mi := __import__("aiohub.models", fromlist=["x"]).handle_chat(cfg, task, source)) is not None:
+            result.update(engine=_mi.get("engine", "models"), route=_mi.get("route", "models"),
+                          text=_mi.get("text", ""), via=_mi.get("via", "built-in"), model="-", mode="-", steps=[])
         elif not images and (_sx := _selfext.handle_chat(cfg, task, source)) is not None:
             result.update(engine=_sx.get("engine", "selfext"), route=_sx.get("route", "self-extension"),
                           text=_sx.get("text", ""), via=_sx.get("via", "built-in"), model=_sx.get("model", "-"),

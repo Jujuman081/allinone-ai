@@ -260,6 +260,9 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/extensions":
             from . import selfext
             return self._send(200, {"extensions": selfext.list_extensions(), "log": selfext.build_log(40)})
+        if path == "/api/models":
+            from . import models
+            return self._send(200, models.overview(config.load_config()))
         return self._send(404, {"error": "not found"})
 
     def _watch_stream(self, since):
@@ -398,9 +401,11 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/downloads":
             act = b.get("action")
             if act == "model":
-                if not TAG_RE.match(b.get("tag", "")):
-                    return self._send(400, {"error": "bad model tag"})
-                return self._send(200, start_pull(b["tag"]))
+                from . import models
+                r = models.install(str(b.get("tag", "")), source="downloads")
+                if not r.get("ok"):
+                    return self._send(200 if r.get("refused") else 400, {"error": r.get("error"), "refused": bool(r.get("refused"))})
+                return self._send(200, r)
             if act == "addons":
                 from . import addons
                 names = [n for n in b.get("names", []) if n in addons.CATALOG]
@@ -518,10 +523,29 @@ class H(BaseHTTPRequestHandler):
             from . import screen
             return self._send(200, {"removed": screen.purge()})
         if path == "/api/models/pull":
-            tag = b.get("tag", "")
-            if not TAG_RE.match(tag):
-                return self._send(400, {"error": "bad model tag"})
-            return self._send(200, start_pull(tag))
+            from . import models
+            r = models.install(str(b.get("tag", "")), source="settings")
+            return self._send(200 if r.get("ok") else (200 if r.get("refused") else 400), r)
+        if path == "/api/models":
+            from . import models
+            act = (b.get("action") or "").lower()
+            if act == "install":
+                r = models.install(str(b.get("ref") or b.get("tag") or ""), source=b.get("source") or "settings")
+                return self._send(200 if r.get("ok") else (200 if r.get("refused") else 400), r)
+            if act == "remove":
+                r = models.remove(str(b.get("name") or ""))
+                return self._send(200 if r.get("ok") else 400, r)
+            if act == "assign":
+                r = models.assign(str(b.get("name") or ""), str(b.get("engine") or ""))
+                return self._send(200 if r.get("ok") else (200 if r.get("refused") else 400), r)
+            if act == "check":                                   # dry run of the screen, downloads nothing
+                ref = str(b.get("ref") or "")
+                try:
+                    why = models.screen(ref, models.parse_ref(ref))
+                except models.ModelError as e:
+                    return self._send(400, {"ok": False, "error": str(e)})
+                return self._send(200, {"ok": not why, "refused": bool(why), "error": models.refusal_message(ref, why) if why else ""})
+            return self._send(400, {"error": "action must be install, remove, assign or check"})
         if path == "/api/tts":
             if not config.addon_enabled(cfg, "voice"):
                 return self._send(400, {"error": "voice add-on not installed"})
@@ -637,11 +661,17 @@ class H(BaseHTTPRequestHandler):
             for e, tag in b["models"].items():
                 if e not in cfg["engines"] or "local_model" not in cfg["engines"][e] or not TAG_RE.match(str(tag)):
                     raise ValueError(f"bad model setting {e}")
+                from . import models
+                if models.screen_text(str(tag)):
+                    raise ValueError(models.refusal_message(tag, models.screen_text(str(tag))))
                 cfg["engines"][e]["local_model"] = tag
         for key in ("light_model", "deep_model"):
             if key in b:
                 if b[key] and not TAG_RE.match(str(b[key])):
                     raise ValueError("bad model tag")
+                from . import models
+                if b[key] and models.screen_text(str(b[key])):
+                    raise ValueError(models.refusal_message(b[key], models.screen_text(str(b[key]))))
                 cfg["thinking"][key] = b[key] or ("" if key == "deep_model" else cfg["thinking"]["light_model"])
         if "memory" in b:
             for k in ("enabled", "auto_extract"):
