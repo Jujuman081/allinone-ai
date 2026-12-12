@@ -21,6 +21,7 @@ ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "document
 SD_MODEL_URL = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf"
 WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 PIPER_VOICE = "en_GB-alan-medium"
+MOVIE_VOICES = ("en_US-ryan-medium", "en_US-amy-medium", "en_GB-northern_english_male-medium", "en_US-lessac-medium")
 PIPER_BASE = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/"
 
 
@@ -181,6 +182,15 @@ def install_voice(cfg):
     if not os.path.exists(os.path.join(wd, "model.bin")):
         for f in WHISPER_FILES:                               # small model for the always-listening wake word (~75 MB)
             _download(f"https://huggingface.co/Systran/faster-whisper-{wm}/resolve/main/{f}", os.path.join(wd, f))
+    for mv_voice in MOVIE_VOICES:                          # v2.8 movie mode: male + female character voices (~63 MB each)
+        ln, nm, ql = mv_voice.split("-")
+        vd = os.path.join(root, "models", "piper")
+        for ext in (".onnx", ".onnx.json"):
+            if not os.path.exists(os.path.join(vd, mv_voice + ext)):
+                try:
+                    _download(f"https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/{ln.split('_')[0]}/{ln}/{nm}/{ql}/{mv_voice}{ext}", os.path.join(vd, mv_voice + ext))
+                except Exception as e:
+                    print("  optional movie voice skipped:", mv_voice, str(e)[:80], flush=True)
     v = cfg["engines"]["voice"]["voice"]
     sub = v.replace("-", "/").replace("_", "/", 1) if False else None
     lang, name, qual = v.split("-")[0], v.split("-")[1], v.split("-")[2]

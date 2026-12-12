@@ -535,6 +535,16 @@ def run_video(cfg, task, session, skill=None, req=None):
         return {"text": str(e), "via": "guard", "model": "-"}
     except Exception as e:
         return {"text": "Drama Video could not run: " + config.redact(str(e))[:400], "via": "-", "model": "-"}
+    if v.get("movie"):
+        how = {"local": "the official " + videogen.MODELS.get(v["model"], {}).get("label", str(v["model"])), "storyboard": "storyboard stills (PREVIEW, not motion)",
+               "api": "cloud API " + str(v["model"]), "stub": "the test generator (placeholder cards)"}[v["route"]]
+        cast = ", ".join(f"{n} ({x['voice']})" for n, x in v.get("voices", {}).items())
+        txt = (f"Here is your movie \"{v.get('title', '')}\": {v['shots']} shots in {v['scenes']} scenes, {v['duration']} s, made with {how} in "
+               f"{v['seconds']} s." + (f" Cast: {cast}." if cast else "") + f" Video file: {v['path']}")
+        if v["notes"]:
+            txt += " (" + "; ".join(v["notes"]) + ")"
+        return {"text": txt, "via": "api" if v["route"] == "api" else "local", "model": str(v["model"]), "videos_out": [v["file"]],
+                "notes": v["notes"], "handoff": v.get("handoff")}     # handoff: clean hook for the Editor agent in the team chain
     how = {"local": "local model " + videogen.MODELS.get(v["model"], {}).get("label", v["model"]), "storyboard": "storyboard motion (SD-Turbo stills)",
            "api": "cloud API " + str(v["model"]), "stub": "test generator"}[v["route"]]
     txt = f"Here is your drama video: {v['scenes']} scenes, {v['duration']} s, made with {how} in {v['seconds']} s."

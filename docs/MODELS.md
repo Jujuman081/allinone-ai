@@ -63,3 +63,15 @@ Official upstream repos only: `Lightricks/LTX-Video-0.9.5`, `Wan-AI/Wan2.1-T2V-1
 
 Speeds are estimates from the model sizes (FLOPs per step, offload traffic, VAE decode) — real numbers vary ±50 % with drivers, cooling and resolution.
 **"MiniMax H3" is real** (released Nov 2026, open weights) but it is a 33B model meant for several datacentre GPUs, and its open-weight licence currently covers only the US, EU, UK and South Korea — so it is **not** offered as a local download (also not for 24 GB machines, as the chart suggested); it is available through its official global API instead. Every tier can be downloaded on any PC (Settings → Drama Video, or `aio-hub video install 8gb|16gb|24gb|32gb|48gb+`); auto-detection only picks the default.
+
+
+## Movie mode (v2.8): per-shot render estimates
+Movie mode renders one clip per shot (a 3-minute film is ~47 shots). LTX-Video 2B and Wan 2.2 TI2V-5B use their official image-to-video pipelines (LTXImageToVideoPipeline / WanImageToVideoPipeline, same repos as above, no extra download besides the SD-Turbo image add-on for keyframes). Wan 2.1 is text-to-video only.
+
+| Machine | Model | Per shot | 3-minute film |
+|---|---|---|---|
+| 16 GB + GTX 1050 4 GB (sequential offload, fp32, 512×320, 2 s clip) | LTX-Video 2B | ~14-15 min | ~11-12 h |
+| 16 GB + GTX 1050 4 GB | Wan 2.1 1.3B | ~46 min | ~36 h (not practical) |
+| any | Storyboard preview (no motion) | ~25-90 s | ~20-70 min |
+
+Planner estimates from the FLOP model in hub/aiohub/videogen.py, not measured runs. Character voices: Piper (en_GB-alan, en_US-ryan, en_GB-northern_english_male, en_US-amy, en_US-lessac), ~63 MB each. Sound: synthesized, no downloads.

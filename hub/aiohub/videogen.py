@@ -11,13 +11,14 @@ GB = 1024 ** 3
 MODELS = {
     "storyboard": {"label": "Storyboard motion (SD-Turbo stills + camera moves)", "repo": None, "params": 0.9, "te": 0, "dl_gb": 2.1,
                    "w": 768, "h": 432, "frames": 72, "fps": 24, "steps": 4, "min_ram": 4, "license": "SD-Turbo (Stability AI community)"},
-    "ltx-2b": {"label": "LTX-Video 2B (v0.9.5)", "repo": "Lightricks/LTX-Video-0.9.5", "te_repo": None, "pipeline": "LTXPipeline",
+    "ltx-2b": {"label": "LTX-Video 2B (v0.9.5)", "repo": "Lightricks/LTX-Video-0.9.5", "te_repo": None, "pipeline": "LTXPipeline", "i2v": "LTXImageToVideoPipeline",
                "params": 1.9, "te": 4.76, "hidden": 2048, "layers": 28, "sp": 32, "tp": 8, "cfg": 2, "w": 768, "h": 512, "frames": 97,
                "fps": 24, "steps": 30, "guidance": 3.0, "dl_gb": 25.4, "min_ram": 14, "license": "LTX-Video open weights licence"},
     "wan21-1.3b": {"label": "Wan 2.1 T2V 1.3B", "repo": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", "te_repo": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
                    "pipeline": "WanPipeline", "params": 1.3, "te": 5.7, "hidden": 1536, "layers": 30, "sp": 16, "tp": 4, "cfg": 2,
                    "w": 832, "h": 480, "frames": 81, "fps": 16, "steps": 30, "guidance": 5.0, "dl_gb": 17.6, "min_ram": 16, "license": "Apache-2.0"},
     "wan22-5b": {"label": "Wan 2.2 TI2V 5B (720p)", "repo": "Wan-AI/Wan2.2-TI2V-5B-Diffusers", "te_repo": None, "pipeline": "WanPipeline",
+                 "i2v": "WanImageToVideoPipeline",
                  "params": 5.0, "te": 5.7, "hidden": 3072, "layers": 30, "sp": 32, "tp": 4, "cfg": 2, "w": 1280, "h": 704, "frames": 121,
                  "fps": 24, "steps": 40, "guidance": 5.0, "dl_gb": 34.2, "min_ram": 24, "license": "Apache-2.0"},
     "wan21-14b": {"label": "Wan 2.1 T2V 14B", "repo": "Wan-AI/Wan2.1-T2V-14B-Diffusers", "te_repo": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
@@ -271,12 +272,15 @@ def runner_path():
     return os.path.join(os.path.dirname(config.HUB_DIR), "scripts", "video_runner.py")
 
 
-def local_clips(cfg, mid, prompts, outs, preset, seed, progress=None):
+def local_clips(cfg, mid, prompts, outs, preset, seed, progress=None, images=None, seeds=None):
+    """images: optional keyframe per clip (image-to-video where the model has an official I2V pipeline); seeds: per-clip seeds."""
     m = MODELS[mid]
     spec = {"repo": m["repo"], "te_repo": m.get("te_repo"), "pipeline": m["pipeline"], "cache": models_dir(),
             "w": preset["w"], "h": preset["h"], "frames": preset["frames"], "fps": m["fps"], "steps": preset.get("steps", m["steps"]),
             "guidance": m["guidance"], "mode": preset["mode"], "precision": preset["precision"], "seed": seed,
-            "negative": "low quality, blurry, distorted, watermark, text", "scenes": [{"prompt": p, "out": o} for p, o in zip(prompts, outs)]}
+            "negative": "low quality, blurry, distorted, watermark, text", "i2v": m.get("i2v") if images else None,
+            "scenes": [{"prompt": p, "out": o, **({"image": images[i]} if images else {}), **({"seed": seeds[i]} if seeds else {})}
+                       for i, (p, o) in enumerate(zip(prompts, outs))]}
     sp = os.path.join(out_dir(), ".spec-%d.json" % os.getpid())
     with open(sp, "w") as f:
         json.dump(spec, f)
@@ -384,7 +388,8 @@ def assemble(clips, out, w, h, narr=None, subs=None, watermark=True, burn_subs=F
             f.write("\n".join(srt))
     vf = []
     if watermark:
-        vf.append("drawtext=text='JUJUMAN':fontcolor=white@0.55:fontsize=h/28:x=w-tw-14:y=h-th-12:shadowcolor=black@0.4:shadowx=1:shadowy=1")
+        # v2.8: top-right, so it can never sit on the subtitles (which are drawn at the bottom)
+        vf.append("drawtext=text='JUJUMAN':fontcolor=white@0.55:fontsize=h/28:x=w-tw-14:y=12:shadowcolor=black@0.4:shadowx=1:shadowy=1")
     if burn_subs and srt_path:
         vf.append("subtitles='%s'" % srt_path.replace("\\", "/").replace(":", "\\:").replace("'", "\\'"))
     soft = bool(srt_path and not burn_subs)
@@ -440,7 +445,7 @@ def choose(cfg, g=None):
     raise RuntimeError("no video model installed yet: open Settings -> Drama Video and download a tier (or run: aio-hub video install)")
 
 
-def make(cfg, task, progress=None, g=None):
+def make(cfg, task, progress=None, g=None, **kw):
     """Script / idea -> one MP4. Returns dict(file, path, srt, route, model, scenes, seconds, duration, notes)."""
     from . import detect, models as model_screen
     bad = guard.screen_image_prompt(task)
@@ -450,6 +455,9 @@ def make(cfg, task, progress=None, g=None):
         raise ValueError("I only use the official, safety-intact video models. Versions with content restrictions removed are not "
                          "available, and the content filter cannot be turned off.")
     vc = cfg["engines"]["video"]
+    if vc.get("movie", True) and not kw.get("classic"):
+        from . import movie                     # v2.8 movie mode: shots, character voices, sound design, titles / credits
+        return movie.make(cfg, task, progress=progress, g=g, runtime=kw.get("runtime"), shotlist=kw.get("shotlist"))
     story = parse(task)
     if len(story["scenes"]) < 2 and len(task) < 400 and vc.get("expand", True) and vc.get("mode") != "test":
         story = expand_with_brain(cfg, task)

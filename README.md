@@ -57,7 +57,7 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 🛠 **Tools** | files, shell and Python in a sandbox folder; opt-in **Full PC access** | Qwen3 | – | `AIO_API_MODEL` |
 | 🧮 **Reasoning** | maths, logic, careful decisions | DeepSeek-R1 8B | 5.2 GB | `AIO_API_REASONING_MODEL` |
 | 👥 **Team** | planner → agents in sequence/parallel → reviewer | Qwen3 | – | `AIO_API_MODEL` |
-| 🎬 **Drama Video** | script / idea → scene clips → one MP4 with voiceover, subtitles and JUJUMAN watermark | LTX-Video 2B (16 GB tier); Wan 2.1/2.2 on bigger PCs; storyboard on 8 GB | 2.1–126 GB by tier | MiniMax H3 API (`AIO_VIDEO_API_KEY`) |
+| 🎬 **Drama Video** | story / script → **movie mode** (v2.8): shot list, characters with their own voices, sound effects + score, title card and credits, JUJUMAN watermark | LTX-Video 2B (16 GB tier); Wan 2.1/2.2 on bigger PCs; storyboard on 8 GB | 2.1–126 GB by tier | MiniMax H3 API (`AIO_VIDEO_API_KEY`) |
 | 🌍 **Translator** | English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba, Igbo (+ Spanish, Portuguese, German, Swahili); back-translation check and an honest reliability note on every answer | Qwen3 8B (no thinking) | – | `AIO_API_MODEL` (strongly recommended for Hausa/Yoruba/Igbo) |
 | ⏰ **Scheduler** | "remind me in 20 minutes…", "every morning at 7 research Lagos news and read it by voice"; notifications and spoken alerts | none (deterministic parser) | – | – |
 | 🖥 **Screen helper** | "what's on my screen?": takes a screenshot only when you ask, reads it with the **local** vision model | moondream 1.8B or Qwen2.5-VL 7B | uses Vision | – |
@@ -290,6 +290,17 @@ The launcher at 127.0.0.1:8090 got a lively motion layer: animated JUJUMAN splas
 ![animated home](docs/screenshots/40-v26-animated-home.png)
 
 ![Drama Video tiers](docs/screenshots/41-v26-drama-video-tiers.png)
+
+## 🎬 Movie mode (v2.8)
+
+Drama Video now makes **films, not narrated slideshows**. Your local model turns a story into a shot list (wide, close-up, over-the-shoulder, tracking…), each shot is its own 2-5 s clip from the official video model (image-to-video from a keyframe on LTX-Video 2B / Wan 2.2 5B for steadier characters), **every character speaks their own lines in a different voice**, and rain, wind, gunfire, explosions, footsteps and a score are synthesized locally and ducked under the dialogue. You get a "JUJUMAN presents" title card, end credits, optional 2.39:1 letterbox and colour grade, and the exact length you ask for. Review/edit the shot list first in Settings → Drama Video (① Plan shots → ② Render), or:
+
+```bash
+aio-hub video plan story.txt --runtime 180 --out shots.txt   # edit shots.txt
+aio-hub video make shots.txt                                  # --storyboard-preview for a quick, labelled no-motion preview
+```
+
+**Honest timing on a 16 GB laptop with a GTX 1050 4 GB:** about 14-15 minutes per shot with LTX-Video 2B, so a 3-minute film (~47 shots) renders in roughly 11-12 hours — run it overnight. Storyboard preview takes ~20 minutes but has no motion and says so on screen. Details, shot-list format and sound licences: [docs/MOVIE.md](docs/MOVIE.md).
 
 ## 🎬 Drama Video (v2.6)
 

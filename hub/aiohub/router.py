@@ -35,6 +35,7 @@ RULES = {
               (r"\b(image of|picture of|photo of|drawing of|painting of)\b", 2), (r"\b(stable diffusion|text[- ]to[- ]image)\b", 4)],
     "video": [(r"\b(make|create|generate|render|produce|shoot|film|turn|animate)\b.{0,40}\b(video|clip|film|movie|short film|animation|drama)\b", 5),
               (r"\b(drama video|text[- ]to[- ]video|video (of|from) (this|my|the) (script|scene|story))\b", 6),
+              (r"\b(shot list|movie mode|short film|real movie)\b", 6),
               (r"\b(scene|script|story)\b.{0,40}\b(into|to|as) (a )?(video|clip|film|movie)\b", 6)],
     "editor": [(r"\b(trim|cut|crop|rotate|resize|merge|join|split|compress|watermark|retouch|touch[- ]?up|collage|speed up|slow (it )?down|fade (in|out)|mute)\b.{0,50}\b(video|clip|movie|film|footage|photo|picture|image|pic|selfie|audio|song|recording|pdf|pdfs|document|docx|it|them|these)\b", 6),
                (r"\b(edit|editor)\b.{0,30}\b(video|clip|movie|photo|picture|image|pdf|document|docx|spreadsheet|file)\b|\b(video|photo|image|pdf) editor\b", 6),

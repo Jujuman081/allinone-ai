@@ -8,9 +8,12 @@ from . import __version__, ENGINES, activity, config, detect, downloads, engines
 WEB = os.path.join(config.HUB_DIR, "web")
 _LOCK = threading.Lock()   # one model job at a time keeps an 8B box responsive
 FULL_PHRASE = "ENABLE FULL PC ACCESS"
-VIDEO_KEYS = ("mode", "model", "watermark", "voiceover", "subtitles", "burn_subtitles", "max_scenes", "offload", "expand", "enabled")
+VIDEO_KEYS = ("mode", "model", "watermark", "voiceover", "subtitles", "burn_subtitles", "max_scenes", "offload", "expand", "enabled",
+              "movie", "narrator", "letterbox", "grade", "music", "sfx", "title_card", "credits", "runtime", "keyframes")
+VIDEO_JOBS = {}
 VIDEO_CHOICES = {"mode": ("auto", "local", "storyboard", "api"), "offload": ("auto", "gpu", "model-offload", "sequential-offload", "cpu"),
-                 "model": ("auto", "storyboard", "ltx-2b", "wan21-1.3b", "wan22-5b", "wan21-14b", "wan22-a14b")}
+                 "model": ("auto", "storyboard", "ltx-2b", "wan21-1.3b", "wan22-5b", "wan21-14b", "wan22-a14b"),
+                 "grade": ("none", "war", "warm", "cool", "noir")}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._\-]{1,120}$")
 
 
@@ -210,6 +213,9 @@ class H(BaseHTTPRequestHandler):
             from . import doctor
             chk = doctor.run(config.load_config())
             return self._send(200, {"checks": chk, **doctor.summary(chk)})
+        if path == "/api/video/job":
+            j = VIDEO_JOBS.get((q.get("id") or [""])[0])
+            return self._send(200 if j else 404, j or {"error": "no such job"})
         if path == "/api/edit":
             from . import editor
             cfg = config.load_config()
@@ -426,10 +432,42 @@ class H(BaseHTTPRequestHandler):
             vc = cfg["engines"]["video"]
             if b.get("action") == "set":
                 for k, v in (b.get("settings") or {}).items():
-                    if k in VIDEO_KEYS and (k not in ("mode", "model", "offload") or v in VIDEO_CHOICES[k]):
+                    if k in VIDEO_KEYS and (k not in ("mode", "model", "offload", "grade") or v in VIDEO_CHOICES[k] or (k == "grade" and str(v).endswith(".cube"))):
                         vc[k] = v
                 config.save_config(cfg)
                 return self._send(200, {"ok": True, "settings": {k: vc.get(k) for k in VIDEO_KEYS}})
+            if b.get("action") == "plan":          # v2.8: story -> editable shot list + honest render estimate
+                from . import detect, movie
+                try:
+                    mv = movie.plan(cfg, str(b.get("script", ""))[:20000], float(b.get("runtime") or vc.get("runtime") or 0))
+                    movie.screen(mv, str(b.get("script", "")))
+                except ValueError as e:
+                    return self._send(400, {"error": str(e)})
+                n = sum(len(sc["shots"]) for sc in mv["scenes"])
+                n = max(n, movie.shots_for_runtime(mv["runtime"])) if mv["runtime"] else n
+                _, pick = videogen.recommend()
+                return self._send(200, {"shotlist": movie.to_text(mv), "shots": n, "scenes": len(mv["scenes"]),
+                                        "characters": list(mv["characters"]), "estimate": movie.estimate(n, pick, detect.ram_gib(), detect.gpu())})
+            if b.get("action") == "render":        # background job; GET /api/video/job?id=... gives per-shot progress
+                from . import movie
+                jid = secrets.token_hex(6)
+                VIDEO_JOBS[jid] = {"id": jid, "state": "running", "events": [], "shot": 0, "of": 0}
+                sl, sc_, rt = b.get("shotlist") or None, str(b.get("script", "")), b.get("runtime")
+
+                def job():
+                    def prog(p):
+                        j = VIDEO_JOBS[jid]
+                        j["events"] = (j["events"] + [p])[-30:]
+                        if p.get("stage") == "shot":
+                            j["shot"], j["of"] = p.get("shot") or j["shot"], p.get("of") or j["of"]
+                        j["stage"] = p.get("stage")
+                    try:
+                        r = movie.make(config.load_config(), sc_ or (sl or ""), progress=prog, shotlist=sl, runtime=float(rt) if rt else None)
+                        VIDEO_JOBS[jid].update(state="done", result={k: r[k] for k in ("file", "srt", "route", "duration", "shots", "notes", "preview")})
+                    except Exception as e:
+                        VIDEO_JOBS[jid].update(state="failed", error=config.redact(str(e))[:400])
+                threading.Thread(target=job, daemon=True, name="aio-movie").start()
+                return self._send(200, {"ok": True, "job": jid})
             if b.get("action") == "download":
                 t, mid = b.get("tier"), b.get("model")
                 if t in videogen.TIERS:

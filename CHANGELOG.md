@@ -1,5 +1,16 @@
 # Changelog — built by JUJUMAN
 
+## v2.8.0
+- **Movie mode for the Drama Video agent** (default): stories become real short films instead of narrated slideshows. Screenplay shot list (establishing / wide / medium / close-up / over-the-shoulder / tracking / insert, 2-5 s each, camera move + action) written by the local model or edited by hand; **characters speak their own lines** with different Piper voices (male/female, pitch/speed variants), no narrator by default; dialogue timed to shots, speaker-labelled subtitles.
+- **Sound design**: rain, wind, crowd beds and gunfire / explosion / footstep hits plus a simple score, all synthesized locally by ffmpeg (no samples, nothing copyrighted), ducked under dialogue.
+- **Editing**: cuts, fades between scenes, "JUJUMAN presents" title card, scrolling end credits, 2.39:1 letterbox, colour grade presets or your own .cube LUT, requested runtime hit exactly (e.g. 3:00) with cutaway coverage shots.
+- **Watermark fix**: the JUJUMAN watermark now sits top-right (inside the letterbox bar), so it never overlaps subtitles, in movie and classic mode.
+- **Motion**: real model is the default (LTX-Video 2B on 16 GB, Wan above); image-to-video from a per-shot keyframe for LTX-Video 2B and Wan 2.2 TI2V-5B (official I2V pipelines), fixed per-character seeds and a character reference sheet. Storyboard is fallback only and stamped "PREVIEW - storyboard stills, not motion".
+- **Hand-off to the Editor agent**: every film comes with timeline.json (shot cut points, lines) and a handoff record for the team chain.
+- **UI**: Settings → Drama Video → Movie mode toggles, ① Plan shots (editable shot list + honest time estimate), ② Render with animated per-shot progress. CLI: aio-hub video plan / make --runtime 180 [--classic | --storyboard-preview]. API: /api/video plan | render, /api/video/job.
+- Guardrails unchanged plus refusal of voice/face cloning, face swap and deepfakes. Tests: hub/tests/test_v28.py. Docs: docs/MOVIE.md.
+- Honest expectation on a GTX 1050 4 GB: ~14-15 min per shot, ~11-12 h for a 3-minute film (estimate, not yet measured on real hardware).
+
 ## v2.7.0
 - **Editor agent** (add-on `editor`, ~0.21 GB, open-source tools only): videos/audio with ffmpeg (trim, cut, split, merge, transitions, crop/resize/rotate, speed, add/replace music, volume, titles/text, fades, attach/burn subtitles, **auto-subtitles via the Whisper voice add-on**, extract audio/frames, convert, **compress for WhatsApp/phone**), photos with Pillow/ImageMagick (crop, resize, rotate, brightness/contrast/saturation, filters, text, watermark, collage, **background removal/replacement with rembg**, convert, batch, local or **AI touch-up via the SD-Turbo add-on**), documents with LibreOffice headless/pandoc/pypdf/openpyxl (find-and-replace in DOCX/ODT/MD/TXT/HTML/CSV/XLSX, add paragraphs, merge/split/extract/rotate PDFs, fill PDF forms, convert DOCX/PDF/ODT/MD/HTML/XLSX/CSV/PPTX, set cells/add rows/sort), with built-in DOCX/PDF writers when those tools are missing.
 - **Plain-English planning**: "trim the first 10 seconds and add music" → ordered operations (rule planner; the local model only as a validated fallback). **Never overwrites originals**: every result is a new file in `data/outputs/edits`.

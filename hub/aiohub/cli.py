@@ -144,14 +144,42 @@ def cmd_video(a):
         config.save_config(cfg)
         addons.install(["video"])
         return 0
+    text = " ".join(a.what)
+    if os.path.isfile(text):
+        text = open(text, encoding="utf-8").read()
+    vc = cfg["engines"]["video"]
+    for k in ("narrator", "letterbox"):
+        if getattr(a, k, None) is not None:
+            vc[k] = getattr(a, k)
+    if a.grade:
+        vc["grade"] = a.grade
+    if a.action == "plan":
+        from . import detect, movie
+        mv = movie.plan(cfg, text, a.runtime or 0)
+        movie.screen(mv, text)
+        out = movie.to_text(mv)
+        if a.out:
+            open(a.out, "w", encoding="utf-8").write(out)
+        print(out)
+        n = sum(len(sc["shots"]) for sc in mv["scenes"])
+        n = max(n, movie.shots_for_runtime(mv["runtime"])) if mv["runtime"] else n
+        _, pick = videogen.recommend()
+        e = movie.estimate(n, pick, detect.ram_gib(), detect.gpu())
+        print(f"# {n} shots on {pick}: ~{e['per_shot_s'] // 60} min per shot, ~{e['total_s'] / 3600:.1f} h total on this PC")
+        return 0
     if a.action == "make":
         if a.dry_run:
-            cfg["engines"]["video"]["mode"] = "test"
-        text = " ".join(a.what)
-        if os.path.isfile(text):
-            text = open(text, encoding="utf-8").read()
-        r = videogen.make(cfg, text, progress=lambda p: print("  ", p, flush=True))
+            vc["mode"] = "test"
+        if a.classic:
+            vc["movie"] = False
+        if a.storyboard_preview:
+            vc["mode"] = "storyboard"
+        from . import movie
+        sl = text if movie.is_shotlist(text) else None
+        r = videogen.make(cfg, text, progress=lambda p: print("  ", p, flush=True), runtime=a.runtime, shotlist=sl)
         print(r["path"])
+        for n in r.get("notes") or []:
+            print("note:", n)
         return 0
 
 
@@ -254,8 +282,15 @@ def main(argv):
     s.add_argument("action", choices=("list", "install", "enable", "disable"))
     s.add_argument("names", nargs="*", help="add-on names, or auto / all")
     s.add_argument("--vision", default="auto", choices=("auto", "light", "mid", "full"))
-    s = sub.add_parser("video", help="Drama Video: tiers (hardware -> model table) | install [8gb|16gb|24gb|32gb|48gb+|MODEL|auto] | make SCRIPT_OR_FILE")
-    s.add_argument("action", choices=("tiers", "install", "make"))
+    s = sub.add_parser("video", help="Drama Video: tiers | install [8gb|16gb|24gb|32gb|48gb+|MODEL|auto] | plan STORY_OR_FILE (shot list) | make STORY_OR_SHOTLIST")
+    s.add_argument("action", choices=("tiers", "install", "plan", "make"))
+    s.add_argument("--runtime", type=float, default=None, help="plan/make: target length in seconds (e.g. 180 for 3 minutes)")
+    s.add_argument("--out", help="plan: also write the shot list to this file (edit it, then: video make FILE)")
+    s.add_argument("--classic", action="store_true", help="make: v2.6 narrated scene mode instead of movie mode")
+    s.add_argument("--storyboard-preview", action="store_true", help="make: storyboard stills (labelled PREVIEW, not motion)")
+    s.add_argument("--narrator", action="store_true", default=None)
+    s.add_argument("--no-letterbox", dest="letterbox", action="store_false", default=None)
+    s.add_argument("--grade", choices=("none", "war", "warm", "cool", "noir"))
     s.add_argument("what", nargs="*")
     s.add_argument("--json", action="store_true")
     s.add_argument("--dry-run", action="store_true", help="make: stub clips, no model (tests ffmpeg stitching, voiceover, subtitles, watermark)")

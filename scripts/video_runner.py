@@ -42,6 +42,7 @@ def generate(spec_path):
     if mode == "cpu":
         dt = torch.bfloat16
     Pipe = getattr(diffusers, s["pipeline"])
+    I2V = getattr(diffusers, s["i2v"], None) if s.get("i2v") else None     # official image-to-video pipeline of the same repo
     kw = {"cache_dir": s["cache"]}
     # 1) text encoder only (CPU, bf16), encode all scenes, free it
     te_src = s.get("te_repo") or s["repo"]
@@ -60,7 +61,16 @@ def generate(spec_path):
     del tp
     gc.collect()
     # 2) video model
-    pipe = Pipe.from_pretrained(s["repo"], text_encoder=None, tokenizer=None, torch_dtype=dt, **kw)
+    pipe = None
+    if I2V is not None and any(sc.get("image") for sc in s["scenes"]):
+        try:
+            pipe = I2V.from_pretrained(s["repo"], text_encoder=None, tokenizer=None, torch_dtype=dt, **kw)
+        except Exception as e:      # fall back to text-to-video, keep going
+            say(stage="warn", msg="image-to-video unavailable, using text-to-video: " + str(e)[:160])
+            pipe = None
+    i2v = pipe is not None
+    if pipe is None:
+        pipe = Pipe.from_pretrained(s["repo"], text_encoder=None, tokenizer=None, torch_dtype=dt, **kw)
     if s["precision"] == "fp8" and hasattr(pipe.transformer, "enable_layerwise_casting"):
         pipe.transformer.enable_layerwise_casting(storage_dtype=torch.float8_e4m3fn, compute_dtype=dt)
     if mode in ("gpu", "gpu-fp8"):
@@ -74,13 +84,16 @@ def generate(spec_path):
     dev = "cuda" if mode != "cpu" else "cpu"
     for i, (sc, e) in enumerate(zip(s["scenes"], embeds)):
         say(stage="generate", scene=i + 1, of=len(s["scenes"]), mode=mode)
-        g = torch.Generator(device="cpu").manual_seed(int(s["seed"]))
+        g = torch.Generator(device="cpu").manual_seed(int(sc.get("seed", s["seed"])))
         args = dict(width=s["w"], height=s["h"], num_frames=s["frames"], num_inference_steps=s["steps"], guidance_scale=s["guidance"], generator=g)
         if len(e) == 4:      # LTX: embeds + attention masks
             args.update(prompt_embeds=e[0].to(dev, dt), prompt_attention_mask=e[1].to(dev), negative_prompt_embeds=e[2].to(dev, dt),
                         negative_prompt_attention_mask=e[3].to(dev))
         else:                # Wan
             args.update(prompt_embeds=e[0].to(dev, dt), negative_prompt_embeds=e[1].to(dev, dt))
+        if i2v and sc.get("image"):
+            from diffusers.utils import load_image
+            args["image"] = load_image(sc["image"]).resize((s["w"], s["h"]))
         with torch.no_grad():
             frames = pipe(**args).frames[0]
         export_to_video(frames, sc["out"], fps=s["fps"])

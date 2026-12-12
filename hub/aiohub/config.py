@@ -82,7 +82,11 @@ DEFAULTS = {
                                "mt5_symbol_suffix": ""}},
         # Drama Video (v2.6): official open video models only (LTX-Video / Wan), tier picked from RAM/VRAM; mode auto|local|storyboard|api
         "video":     {"enabled": False, "mode": "auto", "model": "auto", "installed": [], "download": [], "watermark": True,
-                      "voiceover": True, "subtitles": True, "burn_subtitles": False, "max_scenes": 6, "seed": 1234, "offload": "auto", "expand": True},
+                      "voiceover": True, "subtitles": True, "burn_subtitles": False, "max_scenes": 6, "seed": 1234, "offload": "auto", "expand": True,
+                      # v2.8 movie mode: shot list, per-character voices, sound design, titles / credits, letterbox, grade
+                      "movie": True, "narrator": False, "narrator_voice": "", "letterbox": True, "grade": "war", "music": True, "sfx": True,
+                      "duck": True, "title_card": True, "credits": True, "runtime": 0, "max_shots": 80, "keyframes": True,
+                      "movie_size": "1280x720", "review_shots": True, "keep_work": False},
         # Editor (v2.7): ffmpeg / Pillow / LibreOffice / pandoc / pypdf; planner rules|auto (rules, then the local model)
         "editor":    {"enabled": False, "planner": "auto", "watermark_text": "JUJUMAN"},
         "image":     {"enabled": False, "model": "sd_turbo-f16-q8_0.gguf", "steps": 4, "cfg": 1.0, "width": 512,

@@ -104,7 +104,7 @@ class PipelineTests(Base):
 
     def _cfg(self, **video):
         c = self.cfg()
-        c["engines"]["video"].update({"enabled": True, "mode": "test", "voiceover": False, **video})
+        c["engines"]["video"].update({"enabled": True, "mode": "test", "voiceover": False, "movie": False, **video})
         return c
 
     def _streams(self, path):
