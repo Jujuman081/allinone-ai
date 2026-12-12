@@ -7,7 +7,7 @@ Files made by one step (images, videos, audio, edits) are handed to the steps th
 import json, os, re
 from . import llm, router
 
-STAGE = {"research": 0, "browser": 0, "documents": 0, "vision": 0, "screen": 0, "translator": 1, "coding": 1, "tools": 1, "forex": 1, "reasoning": 1, "brain": 1, "image": 2, "video": 2, "editor": 2.5, "voice": 3}
+STAGE = {"email": 0, "meeting": 0, "scan": 0, "crypto": 0, "data": 1, "budget": 1, "social": 2.6, "music": 2, "research": 0, "browser": 0, "documents": 0, "vision": 0, "screen": 0, "translator": 1, "coding": 1, "tools": 1, "forex": 1, "reasoning": 1, "brain": 1, "image": 2, "video": 2, "editor": 2.5, "voice": 3}
 SEQ_CUE = re.compile(r"\b(then|and then|after that|afterwards|next|finally|once (you|that)'?s? done)\b|"
                      r"(,|;|\band\b)\s*(then\s+)?(also\s+)?(analy[sz]e|tell|show|give|read|speak|say|send|summari[sz]e|write|draft|save|translate|"
                      r"explain|compare|plot|chart|email|check|make|create|find|search|look|open|run|fix|report|brief)\b", re.I)
@@ -69,7 +69,7 @@ def should_plan(cfg, task, allowed, has_image=False):
     return plan(cfg, task, [e for e in allowed if e != "team"], has_image)
 
 
-HEAVY = {"vision", "image", "voice"}                  # big models: never two at once
+HEAVY = {"vision", "image", "voice", "music", "scan"}                  # big models: never two at once
 MAX_STEPS = 6
 WANTS_PLAN_MIN = 90
 

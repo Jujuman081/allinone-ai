@@ -296,6 +296,18 @@ def execute_pending(pid, approve):
     if not approve:
         cmd_log(p["name"], p["args"], "denied", True)
         return {"ok": True, "text": "Cancelled. Nothing was run."}
+    if p["name"] == "email_send":
+        from . import mail
+        cmd_log("email_send", {"draft": p["args"]["id"]}, "approved", False)
+        try:
+            d = mail.send_draft(config.load_config(), p["args"]["id"], approved=True)
+            return {"ok": True, "text": f"Sent to {d['to']}: {d['subject']}"}
+        except Exception as e:
+            return {"ok": False, "text": "Not sent: " + config.redact(str(e))[:200]}
+    if p["name"] == "budget_remove":
+        from . import budget
+        cmd_log("budget_remove", p["args"], "approved", False)
+        return {"ok": True, "text": "Entry removed." if budget.remove_entry(p["args"]["id"]) else "That entry was already gone."}
     if p["name"] == "browser":
         from . import browser
         cmd_log("browser_" + p["args"]["action"], p["args"].get("args", {}), "approved", False)
@@ -1067,7 +1079,7 @@ def run_scheduler(cfg, task, session, skill=None, req=None):
 
 
 # ------------------------------------------------------------------ translator
-CTX_SPLIT = re.compile(r"(?m)^\[(?:research|browser|documents|vision|screen|coding|tools|forex|reasoning|brain|translator)\] ")
+CTX_SPLIT = re.compile(r"(?m)^\[(?:data|crypto|budget|social|email|meeting|scan|music|research|browser|documents|vision|screen|coding|tools|forex|reasoning|brain|translator)\] ")
 
 
 def run_translator(cfg, task, session, skill=None, req=None):
@@ -1156,12 +1168,25 @@ def run_screen(cfg, task, session, skill=None, req=None):
     return r
 
 
+# ------------------------------------------------------------------ v2.7 agents (each in its own module, loaded on demand)
+def _agent(mod):
+    def runner(cfg, task, session, skill=None, req=None):
+        return __import__("aiohub." + mod, fromlist=["run"]).run(cfg, task, session, skill, req)
+    runner.__name__ = "run_" + mod
+    return runner
+
+
+V27 = {"data": "dataagent", "crypto": "crypto", "budget": "budget", "social": "social", "email": "mail", "meeting": "meeting", "scan": "ocr", "music": "music"}
 RUNNERS = {"brain": run_brain, "research": run_research, "tools": run_tools, "reasoning": run_reasoning, "coding": run_coding,
            "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "video": run_video, "editor": run_editor, "forex": run_forex, "browser": run_browser,
            "team": run_team, "translator": run_translator, "scheduler": run_scheduler, "screen": run_screen}
+RUNNERS.update({e: _agent(m) for e, m in V27.items()})
 ADDON_HELP = {"coding": "Qwen2.5-Coder 7B (4.7 GB)", "documents": "nomic-embed-text (0.3 GB)", "vision": "moondream or Qwen2.5-VL",
               "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "video": "official LTX-Video / Wan model for your tier (Settings -> Drama Video)", "editor": "ffmpeg + pandoc + rembg (~0.2 GB)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.7 GB download)", "translator": "no download", "scheduler": "no download",
-              "screen": "turn on in Settings (needs the Vision add-on)"}
+              "screen": "turn on in Settings (needs the Vision add-on)", "data": "no download", "crypto": "no download", "budget": "no download",
+              "social": "no download", "email": "no download; set up your account in Settings -> Agents -> Email",
+              "meeting": "the Voice add-on for transcription", "scan": "RapidOCR (~50 MB) or the Vision add-on",
+              "music": "MusicGen small (~2.4 GB) or the built-in synth"}
 
 
 # ------------------------------------------------------------------ self-extension (v2.4)
@@ -1352,7 +1377,7 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
         session["messages"].append({"role": "assistant", "content": result["text"], "t": time.time(), "engine": result.get("engine"),
                                     "via": result.get("via"), "model": result.get("model"), "mode": result.get("mode"),
                                     "handoffs": result["handoffs"], "sources": result.get("sources", []), "steps": result.get("steps", []),
-                                    "thinking": result.get("thinking", "")[:8000], "images_out": result.get("images_out", []),
+                                    "thinking": result.get("thinking", "")[:8000], "images_out": result.get("images_out", []), "files_out": result.get("files_out", []),
                                     "videos_out": result.get("videos_out", []), "edits_out": result.get("edits_out", []),
                                     "audio_out": result.get("audio_out"), "chain": result.get("chain", []), "run": result.get("run")})
         store.save_session(session)

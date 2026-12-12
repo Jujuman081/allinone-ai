@@ -206,6 +206,18 @@ body.st-listening #hero .horb{box-shadow:0 0 50px #34d3b0cc;animation:talk .9s e
 .vdbar{height:8px;border-radius:6px;background:#ffffff14;overflow:hidden;margin:8px 0}.vdbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc,#7c5cff),#29d3ff,var(--acc,#7c5cff));background-size:200% 100%;animation:vdflow 2s linear infinite;transition:width .6s var(--ease,ease)}
 @keyframes vdflow{to{background-position:-200% 0}}.vddots{display:flex;flex-wrap:wrap;gap:4px}.vddots b{width:12px;height:12px;border-radius:3px;background:#ffffff1a;transition:background .4s,transform .4s}.vddots b.on{background:#29d3ff;transform:scale(1.15);animation:vdpop .5s var(--ease,ease)}.vddots b.done{background:#7c5cff}
 @keyframes vdpop{from{transform:scale(.4)}}
+.t-data{background:#7dcfff}.t-crypto{background:#f7b955}.t-budget{background:#9ece6a}.t-social{background:#ff9e64}.t-email{background:#bb9af7}.t-meeting{background:#73daca}.t-scan{background:#e0af68}.t-music{background:#ff7eb6}
+#agv .aggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.agcard{position:relative;border:1px solid var(--line);border-radius:16px;padding:14px;background:linear-gradient(150deg,#ffffff0d,#ffffff03);overflow:hidden;
+ animation:agin .6s var(--ease) both;animation-delay:calc(var(--i)*70ms);transition:transform .25s var(--ease),box-shadow .25s,border-color .25s}
+.agcard:hover{transform:translateY(-4px) scale(1.015);box-shadow:0 14px 34px #0007;border-color:#2ec4a6}
+.agcard:before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent,#2ec4a622,transparent 30%);animation:agspin 7s linear infinite;pointer-events:none}
+.agcard .ic{font-size:30px;display:inline-block;animation:agbob 3s ease-in-out infinite;animation-delay:calc(var(--i)*.3s)}
+.agcard h3{margin:6px 0 2px}.agcard .st{font-size:11px;padding:1px 8px;border-radius:99px;margin-left:6px}.agcard .st.on{background:#1f5f4f;color:#b8ffe9}.agcard .st.off{background:#3a2c2c;color:#ffc9c9}
+.agcard .ex{font-size:12px;color:var(--mute);margin:6px 0}.agcard .hf{font-size:11px;color:#8fa3c8}.agcard button{margin-top:8px;position:relative}
+a.fileout{display:inline-block;margin:6px 6px 0 0;padding:3px 10px;border-radius:99px;border:1px solid var(--line);font-size:12px}
+@keyframes agin{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}@keyframes agspin{to{transform:rotate(360deg)}}@keyframes agbob{50%{transform:translateY(-5px) rotate(-4deg)}}
+@media (prefers-reduced-motion:reduce){.agcard,.agcard .ic,.agcard:before{animation:none}}
 img[data-f],video[data-v]{border-radius:12px;animation:imgin .8s var(--ease) both;box-shadow:0 10px 30px #0008}
 #vd_tiers>div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#ffffff05;animation:rowin .45s var(--ease) both;transition:transform .25s var(--ease),border-color .25s}#vd_tiers>div:hover{transform:translateX(4px);border-color:var(--acc)}
 /* ---- v2.7 Editor tab (JUJUMAN motion style) ---- */
@@ -234,7 +246,7 @@ body.reduce::before,body.reduce #bgfx{display:none}
   <div class="footer">Built by <b class="brandmark">JUJUMAN</b><br>AIO Hub <span id="ver2"></span> · MIT</div>
 </aside>
 <main>
-  <div id="tabs"><span id="tabline"></span><button class="tab on" data-t="chatv">Chat</button><button class="tab" data-t="docsv">Documents</button><button class="tab" data-t="editv">✂ Editor</button><button class="tab" data-t="memv">Memory</button><button class="tab" data-t="forexv">Forex</button><button class="tab" data-t="schedv">Schedule</button><button class="tab" data-t="dlv">Downloads</button><span id="dlpill" title="Downloads in progress"><span id="dlpt">⬇</span><i><b id="dlpb"></b></i></span><span id="wakepill" title="Always-listening is ON: click to turn off"><i></i><span id="wakel">listening</span></span><button id="bellbtn" title="Notifications and reminders">🔔<i id="bellbadge"></i></button><button id="wbtnTab" title="Open the live Watch panel">👁 Watch</button></div>
+  <div id="tabs"><span id="tabline"></span><button class="tab on" data-t="chatv">Chat</button><button class="tab" data-t="docsv">Documents</button><button class="tab" data-t="editv">✂ Editor</button><button class="tab" data-t="memv">Memory</button><button class="tab" data-t="agv">Agents</button><button class="tab" data-t="forexv">Forex</button><button class="tab" data-t="schedv">Schedule</button><button class="tab" data-t="dlv">Downloads</button><span id="dlpill" title="Downloads in progress"><span id="dlpt">⬇</span><i><b id="dlpb"></b></i></span><span id="wakepill" title="Always-listening is ON: click to turn off"><i></i><span id="wakel">listening</span></span><button id="bellbtn" title="Notifications and reminders">🔔<i id="bellbadge"></i></button><button id="wbtnTab" title="Open the live Watch panel">👁 Watch</button></div>
   <div id="chatv" class="view show">
     <div id="log"></div>
     <div id="bar">
@@ -277,6 +289,12 @@ body.reduce::before,body.reduce #bgfx{display:none}
     <div class="card"><h2 style="margin-top:0">Downloads</h2><div class="sub">Models and add-ons download one at a time into your data folder. Pause or close the launcher any time: partial files are kept and resume. <span id="dlfree"></span></div>
       <div class="row"><input id="dlmodel" list="modellist" placeholder="Download a model, e.g. qwen3:14b-q4_K_M" style="flex:1;min-width:240px"><button id="dlgo" class="new" style="width:auto">Download</button></div>
       <div id="dladd" class="row"></div><div id="dllist"></div></div></div></div>
+  <div id="agv" class="view"><div class="pad">
+    <div class="card"><h2 style="margin-top:0">More agents <small>v2.9</small></h2><div class="sub">They work hand to hand with the others: ask in Chat (e.g. "scan receipt.jpg and then add it to my budget") and the team planner chains them; every hand-off shows in Watch. Nothing is sent, posted, traded or deleted without your Approve.</div></div>
+    <div class="aggrid" id="aggrid"></div>
+    <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Email account</h3><div class="sub">Use an <b>app password</b> (Gmail/Yahoo/Outlook security settings), not your normal password. Stored only in data/config/email.env on this PC. Read-only inbox; sending always asks you first.</div>
+      <div class="row"><input id="em_addr" placeholder="you@gmail.com"><input id="em_pw" type="password" placeholder="app password" autocomplete="new-password"><button id="em_save">Save</button></div><div id="em_msg" class="sub"></div></div>
+  </div></div>
   <div id="forexv" class="view"><div class="pad">
     <div class="warnbox" id="fxdisc"></div><br>
     <div class="card"><div id="ticker"><span id="tpair" class="tag t-forex">EURUSD</span><span id="tp">-</span><span id="tc"></span><span id="tsrc"></span></div><div class="row"><select id="pair"></select><select id="iv"><option>1d</option><option>1h</option><option>15m</option></select><button id="fxload">Chart</button><span id="fxquote" class="sub"></span></div>
@@ -397,13 +415,13 @@ function tween(from,to,ms,fn,done){if(RM()||ms<=0){fn(to);done&&done();return}co
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const H={"X-AIO-Token":TOKEN,"Content-Type":"application/json"};
 async function api(p,b){const r=await fetch(p,{method:b?"POST":"GET",headers:H,body:b?JSON.stringify(b):undefined});let j;try{j=await r.json()}catch(e){j={error:"bad response"}}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j}
-const VIEWS=["chatv","docsv","editv","memv","forexv","schedv","dlv"];
+const VIEWS=["chatv","docsv","editv","memv","agv","forexv","schedv","dlv"];
 if(location.search.includes("watch=1"))document.body.classList.add("watchonly");let curView="chatv";
 function moveLine(){const t=document.querySelector(".tab.on");if(t){const l=$("tabline");l.style.width=t.offsetWidth+"px";l.style.transform=`translateX(${t.offsetLeft}px)`}}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const to=b.dataset.t;if(to==curView)return;const dir=VIEWS.indexOf(to)>VIEWS.indexOf(curView)?1:-1;
  document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x==b));moveLine();
  VIEWS.forEach(v=>{const el=$(v);el.classList.remove("show");if(v==to){el.style.setProperty("--dx",(18*dir)+"px");void el.offsetWidth;el.classList.add("show")}});curView=to;
- if(to=="docsv")loadDocs();if(to=="memv")loadMem();if(to=="forexv")loadForex();else stopTicker();if(to=="schedv")loadSched();if(to=="dlv")loadDl()});
+ if(to=="docsv")loadDocs();if(to=="memv")loadMem();if(to=="forexv")loadForex();else stopTicker();if(to=="schedv")loadSched();if(to=="dlv")loadDl();if(to=="agv")loadAgents()});
 addEventListener("resize",moveLine);
 function pills(){const en=ST?ST.engines:[];$("pills").innerHTML=["auto",...(en.length?en.map(e=>e.name):["brain","research","tools","reasoning"])].map(e=>{const x=en.find(y=>y.name==e);const off=x&&!x.enabled;return `<button class="pill ${e==ENGINE?"on":""} ${off?"off":""}" title="${esc(x?x.help+(off?" (add-on not installed)":""):"route automatically")}" onclick="ENGINE='${e}';pills()">${e=="auto"?"Auto (agents team up)":e}</button>`}).join("")+
  `<span id="skill">${SKILL?"skill: "+esc(SKILL)+' <a href="#" onclick="SKILL=null;pills();return false">✕</a>':""}</span><span class="seg" title="Thinking mode: Light = fast, Deep = careful"><i class="knob" style="transform:translateX(${["light","auto","deep"].indexOf(MODE)*100}%)"></i>${["light","auto","deep"].map(m=>`<button class="${MODE==m?"on":""}" onclick="MODE='${m}';pills()">${m[0].toUpperCase()+m.slice(1)}</button>`).join("")}</span>`}
@@ -412,6 +430,7 @@ function render(m,nofx){
  const hops=(m.handoffs||[]).map(h=>`<span class="tag t-${esc(h.from)}">${esc(h.from)}</span>→`).join("");
  let x=`<div class="msg bot${nofx?" nofx":""}"><div class="meta">${hops}<span class="tag t-${esc(m.engine)}">${esc(m.engine)}</span>${m.mode&&m.mode!="-"?`<span class="tag mode m-${esc(m.mode)}">${esc(m.mode)}</span>`:""}${esc(m.via||"")} · ${esc(m.model||"")}${(m.notes||[]).map(n=>" · "+esc(n)).join("")}${m.run&&m.run!="x"&&["tools","browser","research","coding","forex","reasoning"].includes(m.engine)?watchLink(m.run):""}</div><div class="body">${esc(m.content??m.text)}</div>`;
  for(const f of (m.images_out||[]))x+=`<img alt="generated image" data-f="${esc(f)}" src="">`;
+ for(const f of (m.files_out||[]))x+=`<a href="#" class="fileout" data-file="${esc(f)}">&#128196; ${esc(f)}</a>`;
  for(const f of (m.videos_out||[]))x+=`<video controls style="max-width:100%" data-v="${esc(f)}"></video>`;
  for(const f of (m.edits_out||[]))x+=edMedia(f);
  if(m.audio_out)x+=`<audio controls data-a="${esc(m.audio_out)}"></audio>`;
@@ -508,6 +527,13 @@ async function rmDoc(n){await api("/api/docs/remove",{name:n});loadDocs()}
 $("updoc").onclick=()=>$("docfile").click();
 $("docfile").onchange=async e=>{for(const f of e.target.files){$("docjob").textContent="indexing "+f.name+"…";const d=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)});const r=await api("/api/docs/upload",{name:f.name,data:d});$("docjob").textContent=r.error?("Error: "+r.error):("Indexed "+f.name)}e.target.value="";loadDocs()};
 $("addfolder").onclick=async()=>{const r=await api("/api/docs/folder",{path:$("folder").value});$("docjob").textContent=r.error?"Error: "+r.error:`indexing ${r.started} files…`;setTimeout(loadDocs,800)};
+// ---------- v2.9 agents
+async function loadAgents(){const d=await api("/api/agents");if(d.error){$("aggrid").textContent=d.error;return}
+ $("aggrid").innerHTML=d.agents.map((a,i)=>`<div class="agcard" style="--i:${i}"><span class="ic">${a.icon}</span><h3>${esc(a.title)}<span class="st ${a.ready?"on":"off"}">${a.ready?"ready":"add-on off"}</span></h3><div class="sub">${esc(a.help)}</div><div class="ex">e.g. "${esc(a.example)}"</div><div class="hf">&#8618; ${esc(a.handoff)}</div>${a.address?`<div class="hf">account: ${esc(a.address)}</div>`:""}<button data-ag="${esc(a.name)}" data-ex="${esc(a.example)}">Try it</button></div>`).join("");
+ $("aggrid").querySelectorAll("button[data-ag]").forEach(b=>b.onclick=()=>{document.querySelector('.tab[data-t="chatv"]').click();$("q").value=b.dataset.ex;$("q").focus()});
+ const em=d.agents.find(a=>a.name=="email");if(em&&em.address)$("em_addr").value=em.address}
+$("em_save").onclick=async()=>{const r=await api("/api/agents/email",{address:$("em_addr").value.trim(),password:$("em_pw").value});$("em_pw").value="";$("em_msg").textContent=r.error||("Saved: IMAP "+(r.settings.imap_host||"?")+", SMTP "+(r.settings.smtp_host||"?"));loadAgents()};
+document.addEventListener("click",async ev=>{const a=ev.target.closest&&ev.target.closest("a.fileout");if(!a)return;ev.preventDefault();const f=a.dataset.file;const r=await fetch("/api/output/files/"+encodeURIComponent(f),{headers:H});if(!r.ok)return alert("not found");const l=document.createElement("a");l.href=URL.createObjectURL(await r.blob());l.download=f;l.click()});
 // ---------- forex
 const fmt=(x,d=2)=>x==null?"-":(+x).toFixed(d);const cls=x=>x>0?"pos":x<0?"neg":"";
 async function loadForex(){startTicker();if(!SETT)SETT=await api("/api/settings");if(!$("pair").options.length)$("pair").innerHTML=(SETT.forex.pairs||["EURUSD"]).map(p=>`<option>${esc(p)}</option>`).join("");

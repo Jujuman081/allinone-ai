@@ -14,10 +14,15 @@ CATALOG = {   # name: (description, approx download GB)
     "browser":   ("Browser agent: Playwright + Chromium (portable, visible window, persistent profile)", 0.7),
     "video":     ("Drama Video: official text-to-video model for this PC's tier (LTX-Video 2B / Wan 2.x) + torch/diffusers", 25.4),
     "editor":    ("Editor: edit videos/photos/documents - portable ffmpeg + pandoc, Pillow, rembg (u2netp), openpyxl; LibreOffice/ImageMagick detected", 0.21),
+    "email":     ("Email assistant: read-only inbox summaries, scam flags, reply drafts; sending needs your approval (no download)", 0.0),
+    "meeting":   ("Meeting notes: recording/transcript -> summary, decisions, action items (uses the Voice add-on's Whisper)", 0.0),
+    "scan":      ("Scan & OCR: RapidOCR (ONNX, CPU) for photos, receipts and scanned PDFs", 0.05),
+    "music":     ("Music & Sound: official MusicGen small (CC-BY-NC weights) + torch; built-in synth without it", 2.4),
     "forex":     ("Forex agent: analysis, backtests, paper trading, optional broker auto-trading (no download)", 0.0),
 }
 VISION_MODELS = {"light": ("moondream:1.8b", 1.74), "full": ("qwen2.5vl:7b", 5.97), "mid": ("llava-phi3:3.8b", 2.93)}
-ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser", "video": "video", "editor": "editor"}
+ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser", "video": "video", "editor": "editor",
+             "email": "email", "meeting": "meeting", "scan": "scan", "music": "music"}
 SD_MODEL_URL = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf"
 WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 PIPER_VOICE = "en_GB-alan-medium"
@@ -43,15 +48,15 @@ def recommend(ram=None, gpu=None, free_gb=None, vision="auto"):
     gpu = detect.gpu() if gpu is None else gpu
     if free_gb is None:
         free_gb = shutil.disk_usage(config.root()).free / 2**30 if os.path.isdir(config.root()) else 50
-    pick = ["documents", "voice", "forex", "editor"]
+    pick = ["documents", "voice", "forex", "editor", "meeting", "email"]
     if ram >= 8:
         pick += ["light", "vision", "browser"]
     if ram >= 12:
-        pick += ["coding", "image"]
+        pick += ["coding", "image", "scan"]
     var = vision if vision in VISION_MODELS else ("full" if (ram >= 24 or (gpu and gpu.get("vram_gib", 0) >= 8)) else "light")
     sz = sizes(var)
     budget = free_gb - 12                         # leave room for the core 8B models (~10.4 GB) + margin
-    for drop in ("image", "coding", "browser", "vision", "light"):
+    for drop in ("scan", "image", "coding", "browser", "vision", "light"):
         if sum(sz[k] for k in pick) > budget and drop in pick:
             pick.remove(drop)
     return pick, var
@@ -369,6 +374,37 @@ def install_editor(cfg, log=print):
             ("winget install TheDocumentFoundation.LibreOffice" if sysn == "Windows" else "brew install --cask libreoffice" if sysn == "Darwin" else "sudo apt install libreoffice-writer libreoffice-calc"))
     if not t["imagemagick"]:
         log("  ImageMagick not found (optional, only for HEIC/odd formats): " + ("winget install ImageMagick.ImageMagick" if sysn == "Windows" else "brew/apt install imagemagick"))
+def install_scan(cfg, log=print):
+    from . import ocr
+    lib = ocr.pylibs()
+    if not os.path.isdir(os.path.join(lib, "rapidocr_onnxruntime")):
+        log("  installing RapidOCR (onnxruntime, CPU) ...")
+        subprocess.run([_py_with_pip(), "-m", "pip", "install", "--quiet", "--target", lib, "rapidocr_onnxruntime"], check=True)
+
+
+def install_music(cfg, log=print):
+    """MusicGen from Meta's official repos only (scripts/music_runner.py refuses anything else). Shares torch with Drama Video."""
+    from . import music, videogen
+    mc = cfg["engines"]["music"]
+    want = [m for m in (mc.get("download") or []) if m in music.MODELS] or [music.recommend()[1]]
+    for mid in want:
+        if mid == "synth":
+            continue
+        lib = videogen.video_libs()
+        if not os.path.isdir(os.path.join(lib, "transformers")) or not os.path.isdir(os.path.join(lib, "torch")):
+            g = detect.gpu()
+            idx = "https://download.pytorch.org/whl/cu126" if g and g.get("vendor") == "nvidia" else (None if sys.platform == "darwin" else "https://download.pytorch.org/whl/cpu")
+            log("  installing torch + transformers ...")
+            subprocess.run([_py_with_pip(), "-m", "pip", "install", "--quiet", "--target", lib, "torch"] + (["--index-url", idx] if idx else []), check=True)
+            subprocess.run([_py_with_pip(), "-m", "pip", "install", "--quiet", "--target", lib, "transformers>=4.51", "huggingface_hub", "safetensors", "scipy", "sentencepiece"], check=True)
+        elif not os.path.isdir(os.path.join(lib, "scipy")):
+            subprocess.run([_py_with_pip(), "-m", "pip", "install", "--quiet", "--target", lib, "scipy"], check=True)
+        m = music.MODELS[mid]
+        log(f"  downloading {m['label']} from {m['repo']} (~{m['dl_gb']} GB) ...")
+        env = dict(os.environ, PYTHONPATH=lib + os.pathsep + os.environ.get("PYTHONPATH", ""))
+        subprocess.run([sys.executable, music.runner_path(), "download", m["repo"], music.models_dir()], check=True, env=env)
+        mc["installed"] = sorted(set(mc.get("installed") or []) | {mid})
+    mc["download"] = []
 
 
 def install(names, vision="auto", log=print):
@@ -408,6 +444,13 @@ def install(names, vision="auto", log=print):
             install_video(cfg, log)
         elif n == "editor":
             install_editor(cfg, log)
+        elif n == "meeting" and not config.addon_enabled(cfg, "voice"):
+            install_voice(cfg)
+            cfg["engines"]["voice"]["enabled"] = True
+        elif n == "scan":
+            install_scan(cfg, log)
+        elif n == "music":
+            install_music(cfg, log)
         if e:
             cfg["engines"][e]["enabled"] = True
         if n == "light":

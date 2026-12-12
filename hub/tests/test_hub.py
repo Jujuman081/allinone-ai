@@ -91,7 +91,7 @@ class HubTests(unittest.TestCase):
 
     def test_router_rules(self):
         c = self.cfg()
-        cases = {"what is the latest bitcoin price today": "research", "https://example.com summarise it": "research",
+        cases = {"what is the latest news from Lagos today": "research", "https://example.com summarise it": "research",
                  "create a file called notes.txt in my folder": "tools", "run this python script": "tools",
                  "solve 23*47 step by step": "reasoning", "prove that sqrt 2 is irrational": "reasoning",
                  "write a short poem about Lagos": "brain"}
@@ -187,7 +187,7 @@ class HubTests(unittest.TestCase):
             urllib.request.urlopen(bad)
         self.assertEqual(e.exception.code, 403)
         st = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/status", headers={"X-AIO-Token": srv.token})))
-        self.assertEqual([e["name"] for e in st["engines"]], ["brain", "research", "tools", "reasoning", "team", "translator", "scheduler", "screen", "coding", "documents", "vision", "voice", "image", "forex", "browser", "video", "editor"])
+        self.assertEqual([e["name"] for e in st["engines"]], ["brain", "research", "tools", "reasoning", "team", "translator", "scheduler", "screen", "data", "crypto", "budget", "social", "coding", "documents", "vision", "voice", "image", "forex", "browser", "video", "editor", "email", "meeting", "scan", "music"])
         self.assertNotIn(DUMMY_KEY, json.dumps(st))
         srv.shutdown()
 

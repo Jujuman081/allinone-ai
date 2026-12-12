@@ -98,6 +98,28 @@ def cmd_addons(a):
     return 0
 
 
+def cmd_agents(a):
+    from . import agents, engines
+    if a.action == "list":
+        for x in agents.overview()["agents"]:
+            print(f"{x['name']:<8} {'ready' if x['ready'] else 'off  '}  {x['title']:<18} e.g. \"{x['example']}\"")
+        return 0
+    if len(a.rest) < 2 or a.rest[0] not in agents.AGENTS:
+        print("usage: aio-hub agents run AGENT TEXT   (agents: " + ", ".join(agents.AGENTS) + ")")
+        return 2
+    r = engines.ask(" ".join(a.rest[1:]), engine=a.rest[0], save=False)
+    print(r.get("text", ""))
+    return 0
+
+
+def cmd_email(a):
+    import getpass
+    from . import mail
+    pw = getpass.getpass("App password for " + a.address + " (not your normal password; stored only in data/config/email.env): ")
+    print(mail.configure(config.load_config(), a.address, a.provider, password=pw or None))
+    return 0
+
+
 def cmd_forex(a):
     from . import forex
     pair = forex.norm_pair(a.pair)
@@ -278,7 +300,7 @@ def main(argv):
     s.add_argument("value", nargs="?")
     s = sub.add_parser("remember", help="save a fact to memory")
     s.add_argument("text", nargs="+")
-    s = sub.add_parser("addons", help="list / install / enable / disable the optional agents (coding, documents, vision, voice, image, forex)")
+    s = sub.add_parser("addons", help="list / install / enable / disable the optional agents (coding, documents, vision, voice, image, forex, browser, video, email, meeting, scan, music)")
     s.add_argument("action", choices=("list", "install", "enable", "disable"))
     s.add_argument("names", nargs="*", help="add-on names, or auto / all")
     s.add_argument("--vision", default="auto", choices=("auto", "light", "mid", "full"))
@@ -299,6 +321,13 @@ def main(argv):
     s.add_argument("--do", default="", help="what to do, in plain English")
     s.add_argument("--plan-only", action="store_true", help="print the planned operations, change nothing")
     s.add_argument("--json", action="store_true")
+    s = sub.add_parser("agents", help="v2.9 agents: list | run AGENT TEXT")
+    s.add_argument("action", nargs="?", default="list", choices=("list", "run"))
+    s.add_argument("rest", nargs="*")
+    s = sub.add_parser("email", help="Email assistant: setup ADDRESS [--provider gmail|outlook|yahoo|zoho] (asks for an app password)")
+    s.add_argument("action", choices=("setup",))
+    s.add_argument("address")
+    s.add_argument("--provider")
     s = sub.add_parser("forex", help="quick forex helpers without the model: quote | indicators | backtest")
     s.add_argument("what", choices=("quote", "indicators", "backtest"))
     s.add_argument("pair")
@@ -371,4 +400,5 @@ def main(argv):
             print(f"{s['name']:<18} [{s['engine']}] {s['description']}")
         return 0
     return {"status": cmd_status, "detect": cmd_detect, "config": cmd_config,
-            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex, "video": cmd_video, "edit": cmd_edit}[a.cmd](a)
+            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex, "video": cmd_video, "edit": cmd_edit,
+            "agents": cmd_agents, "email": cmd_email}[a.cmd](a)

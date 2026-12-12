@@ -41,14 +41,16 @@ DEFAULTS = {
     # documents folder watcher: OFF by default; keeps the document index in step with these folders
     "docwatch": {"enabled": False, "folders": [], "interval_s": 30, "recursive": True, "remove_deleted": True, "notify": True},
     "scheduler": {"enabled": True, "os_notify": True, "play_on_server": True, "grace_s": 300, "max_jobs": 50,
-                  "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "team", "voice", "coding"]},
+                  "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "team", "voice", "coding",
+                                      "data", "crypto", "budget", "social", "email", "meeting"]},
     # phone companion: OFF by default, LAN only, QR + token pairing; the phone gets read-only agents and never Full PC access
     "phone": {"enabled": False, "port": 8091, "bind": "0.0.0.0", "https": "auto",
               # "Full control" phones (second pairing level, opt-in): any agent, live watch, call mode, approvals. Needs a PIN.
               "control_enabled": False, "unlock_hours": 12, "confirm_live_trades": False, "approval_timeout_s": 120,
               # remote access through a tunnel you set up yourself (Tailscale / Cloudflare): OFF; control phones + PIN only
               "remote": {"enabled": False, "allowed_logins": [], "unlock_hours": 2},
-              "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "scheduler", "voice", "team", "coding", "vision", "editor"]},
+              "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "scheduler", "voice", "team", "coding", "vision", "editor",
+                                  "data", "crypto", "budget", "social", "scan", "meeting"]},
     "screen": {"local_only": True, "max_width": 1280, "keep": 5},
     "hybrid": {"escalate_chars": 6000, "escalate_engines": ["reasoning"], "local_timeout": 600},
     "engines": {
@@ -89,6 +91,16 @@ DEFAULTS = {
                       "movie_size": "1280x720", "review_shots": True, "keep_work": False},
         # Editor (v2.7): ffmpeg / Pillow / LibreOffice / pandoc / pypdf; planner rules|auto (rules, then the local model)
         "editor":    {"enabled": False, "planner": "auto", "watermark_text": "JUJUMAN"},
+        # ---- v2.7 agents ----
+        "data":      {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        "crypto":    {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        "budget":    {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "currency": "NGN"},
+        "social":    {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        "email":     {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "address": "", "imap_host": "",
+                      "imap_port": 993, "smtp_host": "", "smtp_port": 465, "folder": "INBOX", "max_messages": 15},   # sending ALWAYS needs an Approve card
+        "meeting":   {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        "scan":      {"enabled": False, "local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False},
+        "music":     {"enabled": False, "model": "auto", "mode": "auto", "installed": [], "download": []},
         "image":     {"enabled": False, "model": "sd_turbo-f16-q8_0.gguf", "steps": 4, "cfg": 1.0, "width": 512,
                       "height": 512, "backend": "auto", "api_model": ""},
     },

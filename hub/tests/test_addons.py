@@ -90,7 +90,7 @@ class RoutingTests(Base):
 
     def test_core_routes_unchanged(self):
         c = self.cfg()
-        for t, e in {"what is the latest bitcoin price today": "research", "solve 23*47 step by step": "reasoning", "write a short poem about Lagos": "brain"}.items():
+        for t, e in {"what is the latest news from Lagos today": "research", "solve 23*47 step by step": "reasoning", "write a short poem about Lagos": "brain"}.items():
             self.assertEqual(self.router.route(c, t, use_llm="never")[0], e, t)
 
     def test_image_attachment_goes_to_vision_and_disabled_addon_falls_back(self):
@@ -653,7 +653,7 @@ class HttpSettingsTests(Base):
         self.assertEqual(r["engine"], "forex")
         self.assertIn(r["mode"], ("light", "deep"))
         st = call("/api/status")
-        self.assertEqual(len(st["engines"]), 17)
+        self.assertEqual(len(st["engines"]), 25)   # 17 + 8 v2.9 agents
         srv.shutdown()
 
 

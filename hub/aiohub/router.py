@@ -68,6 +68,21 @@ RULES = {
                    (r"\b(say|write|put|word|phrase|type|tell (him|her|them))\b.{0,60}\b(in|into) (the )?(nigerian )?(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili)\b", 4),
                    (r"\b(what is|what'?s|what does)\b.{0,50}\b(in|into) (the )?(nigerian )?(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili)\b", 4),
                    (r"\b(hausa|yoruba|yorùbá|igbo|pidgin|naija|french|arabic|spanish|portuguese|german|swahili) (translation|version)\b", 4), (r"\b(in|into) (the )?(nigerian )?(pidgin|hausa|yoruba|igbo)\b", 3)],
+    "data": [(r"\b(analy[sz]e|analysis|chart|plot|graph|visuali[sz]e|statistics|stats|summari[sz]e|insights?|pivot|group(ed)? by|trend|average|total)\b.{0,80}\.(csv|xlsx|tsv)\b", 7),
+             (r"\b\w+\.(csv|xlsx|tsv)\b", 3), (r"\b(data analy\w+|spreadsheet|excel (file|sheet)|dataset)\b", 3)],
+    "crypto": [(r"\b(bitcoin|btc|ethereum|eth|solana|sol|usdt|usdc|bnb|xrp|dogecoin|doge|cardano|tron|trx|shiba|pepe|litecoin|ltc|crypto(currenc(y|ies))?|altcoins?|memecoins?|coingecko)\b", 4),
+               (r"\b(crypto portfolio|my (crypto )?holdings|seed phrase|private key)\b", 6)],
+    "budget": [(r"\b(budget|expenses?|expense tracker|spending|ledger|how much (did )?i spen[dt]|money i spent)\b", 5),
+               (r"\b(spent|paid)\s+(\u20a6|n|ngn|\$)?\s*\d", 6), (r"\b(received|got paid)\s+(\u20a6|ngn|\$)?\s*\d[\d,.]*\s*(k|m)?\b", 5), (r"\bundo last entry\b", 8)],
+    "social": [(r"\b(tweets?|captions?|hashtags?|instagram|tiktok|facebook post|linkedin post|whatsapp status|content (calendar|plan|ideas)|social media|"
+                r"posts? for (my )?(x|twitter|instagram|page|brand|business))\b", 6)],
+    "email": [(r"\b(e-?mails?|inbox|gmail|outlook mail|yahoo mail)\b", 5), (r"\bsend draft\s*#?\d", 9), (r"\b(list|show) (my )?drafts\b", 7)],
+    "meeting": [(r"\b(meeting|minutes|call recording|voice note|lecture|podcast|interview|recording)\b.{0,50}\b(notes?|summar\w+|transcri\w+|action items|minutes)\b", 6),
+                (r"\b(summari[sz]e|transcribe|notes from|minutes (of|from))\b.{0,60}\.(mp3|m4a|wav|ogg|webm|mp4|vtt|srt)\b", 7), (r"\baction items\b", 4)],
+    "scan": [(r"\b(ocr|scan(ned)?( doc\w*| pdf| page| receipt| this| the| my)?|extract (the |all )?text|copy (the )?text (from|out of)|text (from|in) (this|the|my) (image|photo|picture|pdf|receipt|scan|screenshot))\b", 5),
+             (r"\b(receipt|invoice)\b", 2)],
+    "music": [(r"\b(make|create|generate|compose|produce|give me)\b.{0,50}\b(music|song|beat|soundtrack|instrumental|background score|jingle|melody|sound ?track)\b", 8),
+              (r"\b(musicgen|background music|soundtrack)\b", 3)],
     "screen": [(r"\b(look at|see|read|check|describe|explain|what'?s on|what is on|help me with|what am i looking at|summari[sz]e)\b.{0,30}\b(my |the |this |current )?(screen|desktop|display)\b", 5),
                (r"\bwhat(?:'?s| is) (?:on|in) my (?:screen|display|desktop)\b", 6), (r"\bwhat am i (looking|staring) at\b", 5),
                (r"\b(take|grab|capture) a screenshot\b", 4), (r"\bmy screen\b", 3), (r"\b(error|dialog|popup|message|window) (on|in) my screen\b", 5)],
@@ -90,9 +105,17 @@ ENGINE_HELP = {
     "translator": "translate text between English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba and Igbo (small-language quality is limited and flagged)",
     "scheduler": "set reminders and automations in plain English (\"every morning at 7 ...\", \"in 20 minutes remind me ...\"), list or cancel them",
     "screen": "look at the user's screen right now (screenshot + vision) and help with what is on it",
+    "data": "analyse a CSV / Excel / JSON file: statistics, totals by group, charts and insights (numbers computed in code)",
+    "crypto": "read-only crypto prices, 24h change, technicals and a holdings tracker (never trades)",
+    "budget": "log spending and income in plain English (naira by default), monthly budgets, reports and CSV export",
+    "social": "draft social media posts, captions, hashtags and weekly content calendars (drafts only, never posts)",
+    "email": "summarise and search the user's inbox (read-only), flag scams, draft replies; sending needs the user's approval",
+    "meeting": "turn a meeting recording or transcript into notes: summary, decisions, action items",
+    "scan": "OCR: read the text in photos, screenshots, scanned PDFs and receipts",
+    "music": "generate original instrumental music / soundtracks (MusicGen or a built-in synth)",
     "forex": "currency prices, technical analysis, trade ideas, backtests, paper trading",
 }
-TIE_ORDER = ("scheduler", "screen", "translator", "forex", "browser", "editor", "video", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
+TIE_ORDER = ("scheduler", "screen", "email", "budget", "music", "meeting", "scan", "social", "crypto", "data", "translator", "forex", "browser", "editor", "video", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
 
 
 def score(text):
@@ -122,6 +145,8 @@ def route(cfg, text, use_llm=None, has_image=False, has_audio=False):
     allowed = enabled_engines(cfg)
     if "screen" not in allowed:
         allowed = allowed + ["screen"]          # routable even when OFF so the user gets the "turn it on in Settings" answer, not a guess from the brain
+    if has_image and "scan" in allowed and score(text).get("scan", 0) > 0:
+        return "scan", "image attached + text extraction"
     if has_image and "vision" in allowed:
         return "vision", "image attached"
     if has_audio and "voice" in allowed:

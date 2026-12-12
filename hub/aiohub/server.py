@@ -163,7 +163,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {**docs.listing(), "watch": docwatch.status()})
         if path.startswith("/api/output/"):
             _, _, _, kind, name = path.split("/", 4) if path.count("/") == 4 else (None,) * 5
-            if kind not in ("images", "audio", "videos", "edits", "edit-inputs") or not name or not SAFE_NAME.match(name):
+            if kind not in ("images", "audio", "videos", "edits", "edit-inputs", "files") or not name or not SAFE_NAME.match(name):
                 return self._send(400, {"error": "bad file"})
             fp = os.path.join(config.root(), "data", "outputs", kind, name) if kind != "edit-inputs" else os.path.join(config.root(), "data", "edits", "inputs", name)
             if not os.path.isfile(fp):
@@ -175,7 +175,8 @@ class H(BaseHTTPRequestHandler):
                     if ct.startswith("text/"):
                         ct += "; charset=utf-8"
                     return self._send(200, f.read(), ct)
-                ct = {"images": "image/jpeg" if name.endswith(".jpg") else "image/png", "audio": "audio/wav",
+                ct = {"images": "image/jpeg" if name.endswith(".jpg") else "image/svg+xml" if name.endswith(".svg") else "image/png", "audio": "audio/wav",
+                      "files": "text/csv; charset=utf-8" if name.endswith(".csv") else "text/plain; charset=utf-8",
                       "videos": "text/plain; charset=utf-8" if name.endswith(".srt") else "video/mp4"}[kind]
                 return self._send(200, f.read(), ct)
         if path == "/api/watch/stream":
@@ -239,6 +240,9 @@ class H(BaseHTTPRequestHandler):
         if path == "/api/phone":
             from . import phone
             return self._send(200, phone.status(config.load_config()))
+        if path == "/api/agents":
+            from . import agents as _ag
+            return self._send(200, _ag.overview(config.load_config()))
         if path == "/api/translator/languages":
             from . import translator
             from . import nllb
@@ -703,6 +707,19 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"started": n})
         if path == "/api/docs/remove":
             return self._send(200, {"ok": docs.remove(b.get("name", ""))})
+        if path == "/api/agents/email":
+            from . import mail
+            if not b.get("address") or "@" not in b["address"]:
+                return self._send(400, {"error": "enter your email address"})
+            cfg = config.load_config()
+            return self._send(200, {"ok": True, "settings": mail.configure(cfg, b["address"], b.get("provider") or None, b.get("imap_host") or None,
+                                                                           b.get("smtp_host") or None, int(b["smtp_port"]) if b.get("smtp_port") else None,
+                                                                           b.get("password") or None)})
+        if path == "/api/agents/run":
+            from . import agents as _ag
+            if b.get("agent") not in _ag.AGENTS:
+                return self._send(400, {"error": "unknown agent"})
+            return self._send(200, engines.ask(str(b.get("text", ""))[:4000], engine=b["agent"], save=False))
         if path == "/api/confirm":
             return self._send(200, engines.execute_pending(b.get("id", ""), bool(b.get("approve"))))
         if path == "/api/extensions":

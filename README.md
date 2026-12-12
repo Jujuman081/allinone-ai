@@ -69,6 +69,15 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 🌐 **Browser** *(add-on)* | drives a real Chromium: open, search, click, type, scroll, find, read, screenshot, download, tabs; persistent profile; asks before purchases/payments/sending | local model + vision for screenshots | 0.7 GB | optional |
 | 💹 **Forex** *(add-on)* | quotes, SMA/EMA/RSI/MACD/Bollinger/ATR/support-resistance, ATR-sized trade ideas, backtests, walk-forward, paper account, **gated live auto-trading** | Qwen3 | – | optional |
 
+| 📊 **Data Analyst** *(v2.9)* | CSV / Excel / JSON → profile, totals by group, SVG chart, CSV table, plain-English insights (numbers computed in code, never by the model) | Qwen3 | – | optional |
+| 🪙 **Crypto Watcher** *(v2.9)* | **read-only** prices (CoinGecko, Binance fallback) in USD and ₦, 24h change, RSI/trend, holdings tracker (amounts only); refuses seed phrases/keys; never trades | Qwen3 | – | optional |
+| 💰 **Budget & Expenses** *(v2.9)* | "spent 5k on fuel", "received 200k salary", monthly budgets, report + chart, CSV export; local file only, never a bank | none (parser) | – | – |
+| 📣 **Content Planner** *(v2.9)* | post drafts, captions, hashtags, weekly calendars for X/Instagram/TikTok/Facebook/LinkedIn/WhatsApp; length check, misleading-finance-claim lint; **drafts only, never posts** | Qwen3 | – | optional |
+| ✉️ **Email Assistant** *(add-on, v2.9)* | read-only inbox summary/search (IMAP, nothing marked read), scam/phishing flags, reply drafts; **sending always needs your Approve**; never deletes | Qwen3 | – | optional |
+| 🎙 **Meeting Notes** *(add-on, v2.9)* | recording or transcript → summary, decisions, action items, saved as Markdown | Whisper (Voice add-on) + Qwen3 | uses Voice | optional |
+| 🧾 **Scan & OCR** *(add-on, v2.9)* | text from photos, screenshots, scanned PDFs, receipts (→ Budget) | RapidOCR (ONNX, CPU) → tesseract → Vision model | 0.05 GB | – |
+| 🎵 **Music & Sound** *(add-on, v2.9)* | original instrumental music / soundtracks for your dramas; built-in synth with no download | MusicGen small (16 GB tier) / medium (32 GB+), official Meta repos | 2.4 / 8 GB | – |
+
 Translator and Scheduler are core agents; the Screen helper is core too but **off until you switch it on** in Settings. Add-ons load only on demand (one model in RAM at a time). The installer lists their sizes and enables the ones your machine can hold.
 
 ### What's new in v2.5
@@ -282,6 +291,14 @@ Screenshots: [`docs/screenshots/`](docs/screenshots).
 Drop videos, photos or documents into the **✂ Editor** tab (or name them in chat) and say what to do: *"trim the first 10 seconds and add music"*, *"remove the background"*, *"replace 'Draft' with 'Final' then convert to PDF"*, *"compress for WhatsApp"*, *"auto subtitles and burn them in"*. Open-source tools only (ffmpeg, Pillow, rembg, LibreOffice headless, pandoc, pypdf, openpyxl), all local; originals are never changed. Agents work hand to hand: *"make a drama video …, then trim the first 2 seconds and add a title"* runs Drama Video → Editor, *"research … and then save it as a PDF and read it aloud"* runs Research → Editor → Voice, and the Watch panel shows each hand-off with the files it passes. CLI: `aio-hub edit clip.mp4 music.mp3 --do "trim the first 10 seconds and add music"`. Add-on `editor` (~0.21 GB). Full list: [docs/EDITOR.md](docs/EDITOR.md).
 
 ![Editor tab](docs/screenshots/43-v27-editor-tab.png)
+## 🧩 More agents (v2.9)
+Eight new agents, picked after comparing AIO Hub with Open WebUI, AnythingLLM, LocalAI, Jan, OpenHands, Agent Zero and the CrewAI templates for what a one-person business in Nigeria uses daily and what runs on a 16 GB laptop with a 4 GB GPU. They show up as engine cards, chat pills, Watch events and a new **Agents** tab (animated cards with "Try it" and the email account form), on the phone (Data, Crypto, Budget, Content, Scan, Meeting), in scheduled jobs (read-only ones, e.g. "every morning at 7 summarise my unread emails"), as OpenClaw skills ("aio-data" … "aio-music") and on the command line ("aio-hub agents list", "aio-hub agents run crypto btc price", "aio-hub email setup you@gmail.com").
+
+**Hand to hand.** The team planner chains them with the existing agents and the reviewer checks the result, e.g. "scan receipt.jpg and then add the total to my budget" (Scan → Budget), "make a sad soundtrack and then write an Instagram caption announcing it" (Music → Content Planner), "summarise meeting.m4a and then draft an email to the team" (Meeting → Email draft), "analyse sales.csv and then write a LinkedIn post about the results" (Data → Content Planner).
+
+**Approvals and limits (cannot be turned off).** Email sending and removing a budget entry use the same Approve / Deny card as Full PC access (launcher or Full-control phone); a scheduled job cannot approve. The Email agent never deletes or moves mail and refuses bulk sending; the Crypto Watcher never trades, never connects to an exchange or wallet and refuses seed phrases and private keys; the Content Planner never posts and refuses fake reviews, fake engagement, bot accounts and impersonation; Music makes instrumental music only (no singing in a real artist's voice, no voice cloning, no copies of a specific song) and downloads only Meta's official MusicGen repos. The email password is an app password stored only in "data/config/email.env".
+
+**Music tiers.** 8 GB → built-in synth; 16 / 24 GB → MusicGen small (2.4 GB, fits the GTX 1050 in fp32 or runs on CPU); 32 GB / 48 GB+ → MusicGen medium (8 GB). MusicGen weights are CC-BY-NC 4.0 (non-commercial).
 
 ## ✨ Animated launcher (v2.6)
 

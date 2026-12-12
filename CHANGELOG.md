@@ -1,5 +1,11 @@
 # Changelog — built by JUJUMAN
 
+## v2.9.0
+- **Eight new agents**: Data Analyst (CSV/XLSX/JSON → stats, group totals, SVG charts, insights), Crypto Watcher (read-only prices in USD/₦, RSI/trend, holdings tracker), Budget & Expenses (plain-English ledger in naira, budgets, report + chart, CSV export), Content Planner (post drafts and calendars, length checks, misleading-finance-claim lint; drafts only), Email Assistant add-on (read-only IMAP summary/search, phishing flags, reply drafts; sending needs Approve), Meeting Notes add-on (recording/transcript → summary, decisions, action items), Scan & OCR add-on (RapidOCR / tesseract / vision model; receipts → Budget), Music & Sound add-on (official MusicGen small/medium by RAM tier, built-in synth fallback).
+- Wired into the router (images with "extract the text" go to Scan), team planner stages and reviewer (hand-offs visible in Watch), approval cards, the phone and scheduler allow-lists (read-only agents only), installer add-ons with sizes (auto-picks Email + Meeting everywhere, Scan from 12 GB), OpenClaw skills "aio-data" … "aio-music", CLI "aio-hub agents" and "aio-hub email setup", and a new animated **Agents** tab. Chat now shows downloadable files ("files_out") and serves SVG charts.
+- Routing change: "bitcoin/BTC price" now goes to the Crypto Watcher instead of Research (existing tests were updated accordingly).
+- Guardrails unchanged; new locked refusals listed in the README. Tests: "hub/tests/test_v29.py" (fake price feed, fake IMAP/SMTP, no model weights).
+
 ## v2.8.0
 - **Movie mode for the Drama Video agent** (default): stories become real short films instead of narrated slideshows. Screenplay shot list (establishing / wide / medium / close-up / over-the-shoulder / tracking / insert, 2-5 s each, camera move + action) written by the local model or edited by hand; **characters speak their own lines** with different Piper voices (male/female, pitch/speed variants), no narrator by default; dialogue timed to shots, speaker-labelled subtitles.
 - **Sound design**: rain, wind, crowd beds and gunfire / explosion / footstep hits plus a simple score, all synthesized locally by ffmpeg (no samples, nothing copyrighted), ducked under dialogue.
@@ -17,7 +23,6 @@
 - **Agents hand to hand**: the team planner places the Editor after Research/Documents/Image/Drama Video and before Voice; files made by a step travel to the next step (and with `HANDOFF editor:` replies). Tested chains: Drama Video → Editor, Image → Editor, Research/Documents → Editor (DOCX/PDF), Editor → Voice (reads the new document). The **Watch** panel shows each hand-off with the files it passes.
 - **Launcher ✂ Editor tab**: animated drag-and-drop zone, live plan chips, example prompts per file type, tool status, result preview (video/image/audio/download), recent files; results also appear in chat. Phone Full-control allow-list includes the Editor. Router, OpenClaw skill `aio-edit`, CLI `aio-hub edit FILE... --do "..."` / `check` / `ops`, `install.ps1 -EditorSystemTools` (winget LibreOffice + ImageMagick), docs/EDITOR.md.
 - Guardrails: the general screen + the image maker's screen run on every photo/video instruction and AI touch-up prompt; face swaps/deepfakes are refused; nothing weakened. Tests: `hub/tests/test_v27.py` (25 tests on tiny generated samples); full suite 244 passing.
-
 ## v2.6.1
 - **Fix (storyboard mode)**: each still's camera move was a fixed 3 s and the last frame was then frozen for the rest of the narration, so a long narrated scene (15-20 s) sat on a frozen image. The voiceover is now generated first and every storyboard clip lasts as long as its narration, with one slow push-in spread over the whole clip. Verified end to end on a CPU-only 8-CPU/16 GB box: 10-scene war-drama script, SD-Turbo stills, Piper voiceover, burned subtitles, JUJUMAN watermark -> 2:35 MP4 in about 9 minutes.
 

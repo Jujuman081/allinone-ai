@@ -8,7 +8,7 @@
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1))) -Portable E:\
 
   Options: -Model auto|1.7b|4b|8b|14b|32b|70b  -Reasoning auto|same|TAG  -Mode hybrid|local|api
-           -Addons auto|none|coding,documents,vision,voice,image,browser,forex,video,editor  -Vision auto|light|mid|full
+           -Addons auto|none|coding,documents,vision,voice,image,browser,forex,video,editor,email,meeting,scan,music  -Vision auto|light|mid|full
            -EditorSystemTools   also install LibreOffice + ImageMagick with winget for the Editor add-on (~400 MB, optional)
            -VideoTier auto|8gb|16gb|24gb|32gb|48gb+   Drama Video model tier (any tier, regardless of what this PC is detected as)
            -NoOpenClaw  -NoModels  -Branch main
