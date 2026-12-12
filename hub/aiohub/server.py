@@ -160,12 +160,18 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {**docs.listing(), "watch": docwatch.status()})
         if path.startswith("/api/output/"):
             _, _, _, kind, name = path.split("/", 4) if path.count("/") == 4 else (None,) * 5
-            if kind not in ("images", "audio", "videos") or not name or not SAFE_NAME.match(name):
+            if kind not in ("images", "audio", "videos", "edits", "edit-inputs") or not name or not SAFE_NAME.match(name):
                 return self._send(400, {"error": "bad file"})
-            fp = os.path.join(config.root(), "data", "outputs", kind, name)
+            fp = os.path.join(config.root(), "data", "outputs", kind, name) if kind != "edit-inputs" else os.path.join(config.root(), "data", "edits", "inputs", name)
             if not os.path.isfile(fp):
                 return self._send(404, {"error": "not found"})
             with open(fp, "rb") as f:
+                if kind in ("edits", "edit-inputs"):
+                    import mimetypes
+                    ct = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                    if ct.startswith("text/"):
+                        ct += "; charset=utf-8"
+                    return self._send(200, f.read(), ct)
                 ct = {"images": "image/jpeg" if name.endswith(".jpg") else "image/png", "audio": "audio/wav",
                       "videos": "text/plain; charset=utf-8" if name.endswith(".srt") else "video/mp4"}[kind]
                 return self._send(200, f.read(), ct)
@@ -204,6 +210,11 @@ class H(BaseHTTPRequestHandler):
             from . import doctor
             chk = doctor.run(config.load_config())
             return self._send(200, {"checks": chk, **doctor.summary(chk)})
+        if path == "/api/edit":
+            from . import editor
+            cfg = config.load_config()
+            return self._send(200, {**editor.listing(), "tools": {k: bool(v) for k, v in editor.tools(cfg).items()},
+                                    "enabled": config.addon_enabled(cfg, "editor"), "ops": {k: v[4] for k, v in editor.OPS.items()}})
         if path == "/api/video":
             from . import videogen
             cfg = config.load_config()
@@ -606,6 +617,25 @@ class H(BaseHTTPRequestHandler):
             wav = voice.synthesize(cfg, "Hey " + name + ", what time is it?")
             c2 = dict(cfg, wake=dict(cfg["wake"], name=name))
             return self._send(200, wake.check(c2, wav))
+        if path == "/api/edit/upload":
+            from . import editor
+            try:
+                return self._send(200, {k: v for k, v in editor.save_upload(b.get("name") or "", base64.b64decode((b.get("data") or "").split(",", 1)[-1])).items() if k != "path"})
+            except editor.EditError as e:
+                return self._send(400, {"error": str(e)})
+        if path == "/api/edit/plan":
+            from . import editor
+            fs = [editor.find_file(n) for n in (b.get("files") or [])]
+            kind, main, extras = editor._split_roles([f for f in fs if f], b.get("text", ""))
+            return self._send(200, {"kind": kind, "ops": editor.plan(b.get("text", ""), kind, len(main), extras)})
+        if path == "/api/edit":
+            from . import editor
+            fs = [editor.find_file(n) for n in (b.get("files") or [])]
+            if any(f is None for f in fs):
+                return self._send(400, {"error": "unknown file"})
+            with _LOCK:
+                r = engines.ask(b.get("text") or "", session_id=b.get("session"), engine="editor", cfg=cfg, save=True, mode="light", edit_files=fs)
+            return self._send(200, r)
         if path == "/api/docs/upload":
             name = os.path.basename(b.get("name") or "")
             data = base64.b64decode((b.get("data") or "").split(",", 1)[-1])

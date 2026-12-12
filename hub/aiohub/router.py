@@ -36,6 +36,14 @@ RULES = {
     "video": [(r"\b(make|create|generate|render|produce|shoot|film|turn|animate)\b.{0,40}\b(video|clip|film|movie|short film|animation|drama)\b", 5),
               (r"\b(drama video|text[- ]to[- ]video|video (of|from) (this|my|the) (script|scene|story))\b", 6),
               (r"\b(scene|script|story)\b.{0,40}\b(into|to|as) (a )?(video|clip|film|movie)\b", 6)],
+    "editor": [(r"\b(trim|cut|crop|rotate|resize|merge|join|split|compress|watermark|retouch|touch[- ]?up|collage|speed up|slow (it )?down|fade (in|out)|mute)\b.{0,50}\b(video|clip|movie|film|footage|photo|picture|image|pic|selfie|audio|song|recording|pdf|pdfs|document|docx|it|them|these)\b", 6),
+               (r"\b(edit|editor)\b.{0,30}\b(video|clip|movie|photo|picture|image|pdf|document|docx|spreadsheet|file)\b|\b(video|photo|image|pdf) editor\b", 6),
+               (r"\b(remove|replace|change)\b.{0,15}\b(background|bg)\b|\b(add|put)\b.{0,25}\b(music|soundtrack|subtitles|captions|title|watermark)\b.{0,30}\b(video|clip|it|photo|picture)\b", 6),
+               (r"\b(convert|export|save|turn)\b.{0,40}\b(to|as|into) (a |an )?(pdf|docx|word document|odt|markdown|html|xlsx|csv|pptx|mp4|mp3|gif|webm|png|jpg|jpeg|webp)\b", 5),
+               (r"\b(compress|shrink)\b.{0,30}\b(for )?(whatsapp|phone)\b|\b(auto[- ]?subtitles?|extract (the )?audio|extract pages?|merge (the |these |my )?pdfs?|split (the |this )?pdf|fill (in )?(the |this )?(pdf |form))\b", 6),
+               (r"\b(trim|cut|chop)\b.{0,12}\b(first|last)\s+\d+|\badd (a |an )?(title|caption|watermark|music|soundtrack|subtitles|captions|fade)\b|\b(fade (it )?(in|out)|speed (it )?up|slow[- ]motion|black and white|black & white|grayscale|sepia|watermark|collage|retouch|remove the (background|bg)|crop (it )?to|resize (it )?to)\b", 4),
+               (r"\b(set cell|set [A-Z]{1,2}\d+ to|add a row|sort (the )?(sheet|spreadsheet|csv))\b|\breplace [\"'].{1,60}[\"'] with\b", 5),
+               (r"\b[\w-]+\.(mp4|mov|mkv|webm|mp3|wav|m4a|png|jpe?g|webp|docx|odt|xlsx|csv|pptx|pdf)\b.{0,60}\b(trim|cut|crop|rotate|resize|convert|compress|merge|split|replace|brighter|darker|watermark|remove)\b", 4)],
     "browser": [(r"\b(browse|browser|navigate to|surf)\b", 4),
                 (r"\b(go to|open|visit|head to|pull up|load)\b.{0,30}\b(site|website|web ?site|web ?page|homepage|[\w-]+\.(com|org|net|io|ng|co|gov|edu|dev|ai|app|info)(/\S*)?)\b", 4),
                 (r"\b(log ?in to|sign ?in to|fill (in|out) (the|this) form|click (on )?(the|a) (button|link)|scroll (down|up) (the|this) page)\b", 3),
@@ -75,6 +83,7 @@ ENGINE_HELP = {
     "voice": "speech: transcribe audio, read text aloud",
     "image": "generate a picture from a text description",
     "video": "turn a drama script or scene idea into short video clips stitched into one video (voiceover, subtitles)",
+    "editor": "edit files: videos (trim, cut, merge, music, titles, subtitles, compress), photos (crop, filters, background removal, watermark, collage) and documents (find/replace, convert DOCX/PDF/XLSX, merge/split PDFs, make a DOCX/PDF from text); always writes a new file",
     "browser": "drive a real web browser: open sites, search, click, type, scroll, read pages, take screenshots, download files",
     "team": "a big multi-part job: a planner splits it into steps, runs several agents in order and a reviewer checks the result",
     "translator": "translate text between English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba and Igbo (small-language quality is limited and flagged)",
@@ -82,7 +91,7 @@ ENGINE_HELP = {
     "screen": "look at the user's screen right now (screenshot + vision) and help with what is on it",
     "forex": "currency prices, technical analysis, trade ideas, backtests, paper trading",
 }
-TIE_ORDER = ("scheduler", "screen", "translator", "forex", "browser", "video", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
+TIE_ORDER = ("scheduler", "screen", "translator", "forex", "browser", "editor", "video", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
 
 
 def score(text):

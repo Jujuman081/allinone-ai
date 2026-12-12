@@ -48,7 +48,7 @@ DEFAULTS = {
               "control_enabled": False, "unlock_hours": 12, "confirm_live_trades": False, "approval_timeout_s": 120,
               # remote access through a tunnel you set up yourself (Tailscale / Cloudflare): OFF; control phones + PIN only
               "remote": {"enabled": False, "allowed_logins": [], "unlock_hours": 2},
-              "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "scheduler", "voice", "team", "coding", "vision"]},
+              "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "scheduler", "voice", "team", "coding", "vision", "editor"]},
     "screen": {"local_only": True, "max_width": 1280, "keep": 5},
     "hybrid": {"escalate_chars": 6000, "escalate_engines": ["reasoning"], "local_timeout": 600},
     "engines": {
@@ -83,6 +83,8 @@ DEFAULTS = {
         # Drama Video (v2.6): official open video models only (LTX-Video / Wan), tier picked from RAM/VRAM; mode auto|local|storyboard|api
         "video":     {"enabled": False, "mode": "auto", "model": "auto", "installed": [], "download": [], "watermark": True,
                       "voiceover": True, "subtitles": True, "burn_subtitles": False, "max_scenes": 6, "seed": 1234, "offload": "auto", "expand": True},
+        # Editor (v2.7): ffmpeg / Pillow / LibreOffice / pandoc / pypdf; planner rules|auto (rules, then the local model)
+        "editor":    {"enabled": False, "planner": "auto", "watermark_text": "JUJUMAN"},
         "image":     {"enabled": False, "model": "sd_turbo-f16-q8_0.gguf", "steps": 4, "cfg": 1.0, "width": 512,
                       "height": 512, "backend": "auto", "api_model": ""},
     },

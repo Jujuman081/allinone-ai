@@ -28,7 +28,7 @@ main{display:flex;flex-direction:column;height:100vh;min-width:0;position:relati
 .bot .body{white-space:pre-wrap}.meta{font-size:12px;color:var(--mute);margin-bottom:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .tag{border-radius:99px;padding:1px 8px;font-size:11px;font-weight:600;color:#111;background:#9aa4b5}
 .t-brain{background:#7aa2f7}.t-research{background:#e0af68}.t-tools{background:#9ece6a}.t-reasoning{background:#bb9af7}.t-coding{background:#73daca}.t-documents{background:#ff9e64}
-.t-vision{background:#f7768e}.t-voice{background:#2ac3de}.t-image{background:#c0caf5}.t-forex{background:#e0c068}.t-guard{background:var(--bad)}
+.t-vision{background:#f7768e}.t-voice{background:#2ac3de}.t-image{background:#c0caf5}.t-editor{background:#ff9e64}.t-video{background:#bb9af7}.t-forex{background:#e0c068}.t-guard{background:var(--bad)}
 .t-translator{background:#8bd5ca}.t-scheduler{background:#f5bde6}.t-screen{background:#91d7e3}.t-team{background:#a6adc8}
 .mode{background:var(--panel2);color:var(--mute);border:1px solid var(--line)}.mode.m-deep{color:#c9b8ff;border-color:#5a46b3}.mode.m-light{color:#8ff0d8;border-color:#237a68}
 details{margin-top:6px;font-size:12px;color:var(--mute)}details pre{white-space:pre-wrap;background:#080a0f;padding:8px;border-radius:6px;max-height:260px;overflow:auto}
@@ -205,6 +205,19 @@ body.st-listening #hero .horb{box-shadow:0 0 50px #34d3b0cc;animation:talk .9s e
 .item{transition:background .2s,transform .25s var(--ease),color .2s,box-shadow .25s}.item:hover{box-shadow:inset 3px 0 0 var(--acc2)}
 img[data-f],video[data-v]{border-radius:12px;animation:imgin .8s var(--ease) both;box-shadow:0 10px 30px #0008}
 #vd_tiers>div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#ffffff05;animation:rowin .45s var(--ease) both;transition:transform .25s var(--ease),border-color .25s}#vd_tiers>div:hover{transform:translateX(4px);border-color:var(--acc)}
+/* ---- v2.7 Editor tab (JUJUMAN motion style) ---- */
+#eddrop{margin:12px 0;border:2px dashed #8a6bff66;border-radius:16px;padding:26px;text-align:center;cursor:pointer;position:relative;overflow:hidden;background:linear-gradient(120deg,#8a6bff10,#34d3b010,#ff6bb50c);background-size:300% 300%;animation:gshift 9s ease-in-out infinite;transition:transform .25s var(--ease),border-color .25s,box-shadow .25s}
+#eddrop:hover,#eddrop.over{transform:scale(1.01);border-color:var(--acc2);box-shadow:0 0 0 4px #34d3b022,0 12px 40px #0007}
+#eddrop.over .edorb{transform:scale(1.5)}
+.edorb{width:46px;height:46px;margin:0 auto 10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d8fff5,#34d3b0 40%,#4b34c9 75%,#1a1440);box-shadow:0 0 26px #34d3b077;animation:float 4s ease-in-out infinite,hue 12s linear infinite;transition:transform .3s var(--ease)}
+.edbadge{font-size:11px;letter-spacing:.15em;text-transform:uppercase;padding:3px 9px;border-radius:99px;background:#8a6bff22;color:#d9ccff;vertical-align:middle}
+.edfiles{display:flex;flex-wrap:wrap;gap:8px}.edf{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:12px;border:1px solid var(--line);background:#ffffff08;animation:cardin .4s var(--ease) both}.edf b{font-weight:600}.edf button{padding:0 6px;background:transparent;border:0}
+.edchips button{font-size:12px;padding:5px 10px;border-radius:99px;animation:rowin .4s var(--ease) both}
+.edgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.edgrid>div{border:1px solid var(--line);border-radius:12px;padding:8px;font-size:12px;word-break:break-all;animation:rowin .45s var(--ease) both;transition:transform .25s var(--ease),border-color .25s;cursor:pointer}.edgrid>div:hover{transform:translateY(-3px);border-color:var(--acc)}
+.edgrid img,.edgrid video,#edres img,#edres video{max-width:100%;border-radius:10px}
+.edstep{display:inline-block;margin:3px 4px 3px 0;padding:3px 9px;border-radius:99px;background:#34d3b01c;border:1px solid #34d3b055;animation:rowin .35s var(--ease) both}
+.edbusy{height:4px;border-radius:4px;background:linear-gradient(90deg,#8a6bff,#34d3b0,#8a6bff);background-size:200% 100%;animation:barflow 1.2s linear infinite;margin:8px 0}
+.wev .hfiles{display:block;margin-top:3px;font-size:11px;color:#bfe9de}
 @media (prefers-reduced-motion:reduce){body::before,#bgfx{display:none}}
 body.reduce::before,body.reduce #bgfx{display:none}
 </style></head><body>
@@ -218,7 +231,7 @@ body.reduce::before,body.reduce #bgfx{display:none}
   <div class="footer">Built by <b class="brandmark">JUJUMAN</b><br>AIO Hub <span id="ver2"></span> · MIT</div>
 </aside>
 <main>
-  <div id="tabs"><span id="tabline"></span><button class="tab on" data-t="chatv">Chat</button><button class="tab" data-t="docsv">Documents</button><button class="tab" data-t="memv">Memory</button><button class="tab" data-t="forexv">Forex</button><button class="tab" data-t="schedv">Schedule</button><button class="tab" data-t="dlv">Downloads</button><span id="dlpill" title="Downloads in progress"><span id="dlpt">⬇</span><i><b id="dlpb"></b></i></span><span id="wakepill" title="Always-listening is ON: click to turn off"><i></i><span id="wakel">listening</span></span><button id="bellbtn" title="Notifications and reminders">🔔<i id="bellbadge"></i></button><button id="wbtnTab" title="Open the live Watch panel">👁 Watch</button></div>
+  <div id="tabs"><span id="tabline"></span><button class="tab on" data-t="chatv">Chat</button><button class="tab" data-t="docsv">Documents</button><button class="tab" data-t="editv">✂ Editor</button><button class="tab" data-t="memv">Memory</button><button class="tab" data-t="forexv">Forex</button><button class="tab" data-t="schedv">Schedule</button><button class="tab" data-t="dlv">Downloads</button><span id="dlpill" title="Downloads in progress"><span id="dlpt">⬇</span><i><b id="dlpb"></b></i></span><span id="wakepill" title="Always-listening is ON: click to turn off"><i></i><span id="wakel">listening</span></span><button id="bellbtn" title="Notifications and reminders">🔔<i id="bellbadge"></i></button><button id="wbtnTab" title="Open the live Watch panel">👁 Watch</button></div>
   <div id="chatv" class="view show">
     <div id="log"></div>
     <div id="bar">
@@ -237,6 +250,15 @@ body.reduce::before,body.reduce #bgfx{display:none}
       <div class="row" style="margin-top:6px"><label style="margin:0"><input type="checkbox" id="dwon" style="width:auto"> <b>Watch</b> folders and keep the index up to date</label><button id="dwadd" title="Watch the folder typed above">Watch this folder</button><button id="dwnow">Scan now</button></div>
       <div id="dwlist" class="sub"></div>
       <div id="docjob" class="sub"></div><div id="doclist"></div></div></div></div>
+  <div id="editv" class="view"><div class="pad">
+    <div class="card edhero"><h2 style="margin-top:0">✂ Editor <span class="edbadge">videos · photos · documents</span></h2><div class="sub">Drop files, say what to do in plain English. Open-source tools only (ffmpeg, Pillow, rembg, LibreOffice, pandoc, pypdf), all on this PC. Originals are never changed: every result is a new file. Other agents hand their videos, images and reports here automatically.</div>
+      <div id="eddrop" tabindex="0"><div class="edorb"></div><b>Drag &amp; drop</b> videos, music, photos, PDFs, DOCX, XLSX, SRT… or <u>click to browse</u><input id="edfile" type="file" multiple hidden></div>
+      <div id="edfiles" class="edfiles"></div>
+      <div class="row"><textarea id="edq" rows="2" placeholder="e.g. trim the first 10 seconds and add music · remove the background · replace 'Draft' with 'Final' then convert to PDF" style="flex:1;min-width:260px"></textarea><button id="edgo" class="new" style="width:auto">Edit ▶</button></div>
+      <div class="row edchips" id="edchips"></div>
+      <div id="edplan" class="sub"></div><div id="edtools" class="sub"></div></div>
+    <div class="card"><h2 style="margin-top:0">Result</h2><div id="edres" class="sub">Results show here with a preview, and in the chat.</div></div>
+    <div class="card"><h2 style="margin-top:0">Recent files</h2><div id="edrecent" class="edgrid"></div></div></div></div>
   <div id="memv" class="view"><div class="pad">
     <div class="card"><h2 style="margin-top:0">What I remember about you</h2><div class="sub">Stored only on this computer (data/memory). I never store passwords, keys, card numbers or recovery phrases. Say "remember that…" or "forget…" in chat, or edit here.</div>
       <div class="row"><input id="memq" placeholder="Search memories…" style="flex:1;min-width:180px"><input id="memnew" placeholder="Add something I should know…" style="flex:2;min-width:220px"><button id="memadd">Add</button></div>
@@ -363,7 +385,7 @@ function tween(from,to,ms,fn,done){if(RM()||ms<=0){fn(to);done&&done();return}co
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const H={"X-AIO-Token":TOKEN,"Content-Type":"application/json"};
 async function api(p,b){const r=await fetch(p,{method:b?"POST":"GET",headers:H,body:b?JSON.stringify(b):undefined});let j;try{j=await r.json()}catch(e){j={error:"bad response"}}if(!r.ok&&!j.error)j.error="HTTP "+r.status;return j}
-const VIEWS=["chatv","docsv","memv","forexv","schedv","dlv"];
+const VIEWS=["chatv","docsv","editv","memv","forexv","schedv","dlv"];
 if(location.search.includes("watch=1"))document.body.classList.add("watchonly");let curView="chatv";
 function moveLine(){const t=document.querySelector(".tab.on");if(t){const l=$("tabline");l.style.width=t.offsetWidth+"px";l.style.transform=`translateX(${t.offsetLeft}px)`}}
 document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{const to=b.dataset.t;if(to==curView)return;const dir=VIEWS.indexOf(to)>VIEWS.indexOf(curView)?1:-1;
@@ -379,6 +401,7 @@ function render(m,nofx){
  let x=`<div class="msg bot${nofx?" nofx":""}"><div class="meta">${hops}<span class="tag t-${esc(m.engine)}">${esc(m.engine)}</span>${m.mode&&m.mode!="-"?`<span class="tag mode m-${esc(m.mode)}">${esc(m.mode)}</span>`:""}${esc(m.via||"")} · ${esc(m.model||"")}${(m.notes||[]).map(n=>" · "+esc(n)).join("")}${m.run&&m.run!="x"&&["tools","browser","research","coding","forex","reasoning"].includes(m.engine)?watchLink(m.run):""}</div><div class="body">${esc(m.content??m.text)}</div>`;
  for(const f of (m.images_out||[]))x+=`<img alt="generated image" data-f="${esc(f)}" src="">`;
  for(const f of (m.videos_out||[]))x+=`<video controls style="max-width:100%" data-v="${esc(f)}"></video>`;
+ for(const f of (m.edits_out||[]))x+=edMedia(f);
  if(m.audio_out)x+=`<audio controls data-a="${esc(m.audio_out)}"></audio>`;
  if(m.sources&&m.sources.length)x+=`<div class="src">`+m.sources.map(s=>s.url?`<div>[${s.n}] <a target="_blank" rel="noopener noreferrer" href="${esc(s.url)}">${esc(s.title)}</a></div>`:`<div>[${s.n}] ${esc(s.title)}</div>`).join("")+`</div>`;
  if(m.steps&&m.steps.length)x+=`<details><summary>${m.steps.length} tool step(s)</summary><pre>${esc(m.steps.map(s=>"▸ "+s.tool+" "+JSON.stringify(s.args)+"\n"+s.result).join("\n\n"))}</pre></details>`;
@@ -387,7 +410,11 @@ function render(m,nofx){
  if(m.chain&&m.chain.length)x+=`<details class="chain"><summary>⛓ ${m.chain.length} steps · ${m.chain.map(c=>esc(c.engine)).join(" → ")}</summary><div class="chainrows">${m.chain.map(c=>`<div><span class="tag t-${esc(c.engine=="reviewer"?"guard":c.engine)}">${esc(c.engine)}</span> ${esc(c.task)} <small>${esc(c.seconds)}s · ${esc(c.model||"")}</small></div>`).join("")}</div></details>`;
  if(m.skill_offer)x+=`<div class="confirm skoffer" data-o="${esc(JSON.stringify(m.skill_offer))}"><b>Save this as a skill?</b> I did it in ${esc(m.skill_offer.steps)} steps. Next time a similar request will reuse them. <button onclick="saveSkill(this)">Save skill “${esc(m.skill_offer.name)}”</button> <button onclick="this.parentNode.remove()">No thanks</button></div>`;
  return x+"</div>"}
-async function fillMedia(root){for(const v of root.querySelectorAll("video[data-v]:not([src])")){const r=await fetch("/api/output/videos/"+encodeURIComponent(v.dataset.v),{headers:H});if(r.ok)v.src=URL.createObjectURL(await r.blob())}for(const i of root.querySelectorAll("img[data-f]:not([src^=blob])")){const r=await fetch("/api/output/images/"+encodeURIComponent(i.dataset.f),{headers:H});if(r.ok)i.src=URL.createObjectURL(await r.blob())}
+function edKind(n){const e=(n.split(".").pop()||"").toLowerCase();return ["mp4","mov","mkv","webm","m4v","avi"].includes(e)?"video":["png","jpg","jpeg","webp","gif","bmp"].includes(e)?"image":["mp3","wav","m4a","ogg","flac","aac","opus"].includes(e)?"audio":"file"}
+function edMedia(n,kind){const k=edKind(n),d=`data-e="${esc(n)}" data-ek="${esc(kind||"edits")}"`;return k=="video"?`<video controls ${d}></video>`:k=="image"?`<img alt="edited" ${d}>`:k=="audio"?`<audio controls ${d}></audio>`:`<div class="edfile"><a href="#" ${d} onclick="edDownload(this);return false">📄 ${esc(n)}</a></div>`}
+async function edBlob(n,kind){const r=await fetch("/api/output/"+(kind||"edits")+"/"+encodeURIComponent(n),{headers:H});return r.ok?URL.createObjectURL(await r.blob()):""}
+async function edDownload(a){const u=await edBlob(a.dataset.e,a.dataset.ek);if(!u)return;const l=document.createElement("a");l.href=u;l.download=a.dataset.e;l.click()}
+async function fillMedia(root){for(const m of root.querySelectorAll("[data-e]:not(a):not([src])")){const u=await edBlob(m.dataset.e,m.dataset.ek);if(u)m.src=u}for(const v of root.querySelectorAll("video[data-v]:not([src])")){const r=await fetch("/api/output/videos/"+encodeURIComponent(v.dataset.v),{headers:H});if(r.ok)v.src=URL.createObjectURL(await r.blob())}for(const i of root.querySelectorAll("img[data-f]:not([src^=blob])")){const r=await fetch("/api/output/images/"+encodeURIComponent(i.dataset.f),{headers:H});if(r.ok)i.src=URL.createObjectURL(await r.blob())}
  for(const a of root.querySelectorAll("audio[data-a]:not([src])")){const r=await fetch("/api/output/audio/"+encodeURIComponent(a.dataset.a),{headers:H});if(r.ok)a.src=URL.createObjectURL(await r.blob())}}
 async function confirmAct(btn,ok){const box=btn.closest(".confirm");const r=await api("/api/confirm",{id:box.dataset.id,approve:ok});box.innerHTML=`<pre>${esc(r.text||r.error)}</pre>`}
 async function loadSessions(){const s=await api("/api/sessions");$("sessions").innerHTML=(s.error?[]:s).map(x=>`<div class="item ${x.id==SID?"on":""}" data-n="${esc(x.id)}" onclick="openS(this.dataset.n)">${esc(x.title)} <small>${x.count/2|0}</small></div>`).join("")||'<div class="sub">No chats yet</div>'}
@@ -591,7 +618,7 @@ function wEvent(e,replay){
  if(k=="run_start"){if(!replay)WA.run=e.run;wState(replay?"replay":"running");wRow(k,`<small>${wt(e)}</small>${KICON[k]} <b>${esc(e.task)}</b>`);return}
  if(k=="run_end"){if(!replay){wState(e.state=="stopped"?"stopped":"done");$("wlive").classList.remove("on")}wRow(k,`<small>${wt(e)}</small>${KICON[k]} ${esc(e.state)} in ${esc(e.seconds)}s`);return}
  if(k=="route")return wRow(k,`<small>${wt(e)}</small>${KICON[k]} route → <b>${esc(e.engine)}</b> · ${esc(e.mode||"")} <span class="sub">${esc(e.route||"")}</span>`);
- if(k=="handoff")return wRow(k,`<small>${wt(e)}</small>${KICON[k]} handoff <b>${esc(e.from)}</b> → <b>${esc(e.to)}</b>: ${esc(e.task)}`);
+ if(k=="handoff")return wRow(k,`<small>${wt(e)}</small>${KICON[k]} handoff <b>${esc(e.from)}</b> → <b>${esc(e.to)}</b>: ${esc(e.task)}${e.files&&e.files.length?`<span class="hfiles">📎 passes ${e.files.map(esc).join(", ")}</span>`:""}`);
  if(k=="team_plan"){WA.tp={};const d=wRow(k,`<small>${wt(e)}</small>📋 <b>Team plan</b> · ${e.steps.length} steps · up to ${esc(e.cap)} at once<div class="tprog">${e.steps.map(s=>`<div class="tstep q" data-id="${esc(s.id)}"><i></i><b>${esc(s.engine)}</b> <span class="sub">${esc(s.task)}${s.after.length?" · after "+esc(s.after.join(", ")):" · starts right away"}</span><em></em></div>`).join("")}</div>`);WA.tp.el=d;return}
  if(k=="team_step"){const el=WA.tp&&WA.tp.el&&WA.tp.el.querySelector(`.tstep[data-id="${CSS.escape(String(e.id))}"]`);if(el){el.className="tstep "+({queued:"q",running:"r",done:"d",failed:"f"}[e.state]||"q");el.querySelector("em").textContent=e.state=="running"?"running…":e.state=="queued"?"":(e.state+(e.seconds!=null?" · "+e.seconds+"s":""))}return}
  if(k=="plan"||k=="step")return wRow(k,`<small>${wt(e)}</small>${KICON[k]} ${esc(e.engine||"")} step ${esc(e.step)} ${esc(e.tool||e.text||"")}`);
@@ -743,6 +770,23 @@ async function pairNow(level){level=level==="control"?"control":"limited";const 
  let left=r.expires_s;const n0=(await api("/api/phone")).devices.length;clearInterval(PAIRT);$("pairdlg").showModal();PAIRT=setInterval(async()=>{left--;$("pairtime").textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");if(left%3==0){const p=await api("/api/phone");if(p.devices&&p.devices.length>n0){clearInterval(PAIRT);$("pairdlg").close();toast("Phone paired",p.devices[p.devices.length-1].name);phoneUI()}}if(left<=0){clearInterval(PAIRT);$("pairqr").innerHTML="expired"}},1000)}
 let PLV="limited";$("s_phonepair").onclick=()=>{PLV="limited";pairNow(PLV)};$("s_phonepairctl").onclick=()=>{PLV="control";pairNow(PLV)};$("pairnew").onclick=()=>pairNow(PLV);$("pairdlg").addEventListener("close",()=>clearInterval(PAIRT));
 loadDl();loadAddonButtons();pollNotifs(true);
+
+// ---------- v2.7 Editor tab
+let EDF=[];const ED_EX={video:["trim the first 10 seconds and add music","add a title 'BETRAYAL' and fade in and out","compress for WhatsApp","auto subtitles and burn them in","speed it up 2x"],image:["remove the background","make it brighter by 20% and crop to square","black and white with watermark","touch up","convert to webp"],doc:["convert to PDF","replace 'Draft' with 'Final'","extract pages 1-2","set B2 to 100","convert to docx"],none:["merge these with a crossfade transition","make a collage"]};
+function edChips(){const k=EDF.some(f=>f.kind=="video")?"video":EDF.some(f=>f.kind=="image")?"image":EDF.some(f=>f.kind=="doc")?"doc":"none";$("edchips").innerHTML=(ED_EX[k]||[]).concat(EDF.length>1&&k!="doc"?ED_EX.none:[]).map((t,i)=>`<button style="animation-delay:${i*.05}s" onclick="$('edq').value=this.textContent;edPlan()">${esc(t)}</button>`).join("")}
+function edFilesUI(){$("edfiles").innerHTML=EDF.map((f,i)=>`<span class="edf">${{video:"🎬",image:"🖼",audio:"🎵",doc:"📄",subtitle:"💬"}[f.kind]||"📁"} <b>${esc(f.name)}</b> <small>${f.bytes?(f.bytes/1048576).toFixed(1)+" MB":""}</small><button title="remove" onclick="EDF.splice(${i},1);edFilesUI()">✕</button></span>`).join("");edChips()}
+async function edUpload(files){for(const f of files){$("edplan").innerHTML='<div class="edbusy"></div>uploading '+esc(f.name)+"…";const data=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f)});const r=await api("/api/edit/upload",{name:f.name,data});if(r.error){$("edplan").textContent=r.error;continue}EDF.push(r)}$("edplan").textContent="";edFilesUI();edRecent()}
+const dz=$("eddrop");dz.onclick=()=>$("edfile").click();$("edfile").onchange=e=>edUpload([...e.target.files]);
+["dragenter","dragover"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.add("over")}));["dragleave","drop"].forEach(ev=>dz.addEventListener(ev,e=>{e.preventDefault();dz.classList.remove("over")}));dz.addEventListener("drop",e=>edUpload([...e.dataTransfer.files]));
+let EDPT;function edPlan(){clearTimeout(EDPT);EDPT=setTimeout(async()=>{const t=$("edq").value.trim();if(!t){$("edplan").textContent="";return}const r=await api("/api/edit/plan",{text:t,files:EDF.map(f=>f.name)});$("edplan").innerHTML=(r.ops||[]).length?"Plan: "+r.ops.map((o,i)=>`<span class="edstep" style="animation-delay:${i*.06}s">${i+1}. ${esc(o.op.replace("_"," "))}${Object.entries(o).filter(([k])=>k!="op"&&k!="music").map(([k,v])=>" "+esc(k)+"="+esc(typeof v=="object"?JSON.stringify(v):v)).join("")}</span>`).join(""):"(the local model will plan this one)"},250)}
+$("edq").addEventListener("input",edPlan);
+$("edgo").onclick=async()=>{const t=$("edq").value.trim();if(!t)return;$("edres").innerHTML='<div class="edbusy"></div>Working… (watch the steps in 👁 Watch)';document.body.classList.add("st-thinking");const r=await api("/api/edit",{text:t,files:EDF.map(f=>f.name),session:SID});document.body.classList.remove("st-thinking");if(r.session)SID=r.session;
+ $("edres").innerHTML=r.error?esc(r.error):`<div class="msg bot"><div class="meta"><span class="tag t-editor">editor</span>${esc(r.via||"")}</div><div class="body">${esc(r.text)}</div>${(r.edits_out||[]).map(n=>edMedia(n)).join("")}</div>`;fillMedia($("edres"));edRecent();if(typeof loadSessions=="function")loadSessions()};
+async function edRecent(){const r=await api("/api/edit");if(r.error)return;$("edtools").innerHTML="Tools: "+Object.entries(r.tools||{}).map(([k,v])=>`<span class="tag" style="opacity:${v?1:.45}">${v?"✓":"·"} ${esc(k)}</span>`).join(" ")+(r.enabled?"":" · <b>Editor add-on not installed</b>: aio-hub addons install editor");
+ const all=[...(r.outputs||[]).map(x=>({...x,k:"edits"})),...(r.inputs||[]).map(x=>({...x,k:"edit-inputs"})),...(r.media||[]).map(x=>({...x,k:x.from}))].slice(0,24);
+ $("edrecent").innerHTML=all.map((x,i)=>`<div style="animation-delay:${Math.min(i,12)*.04}s" data-n="${esc(x.name)}" data-k="${esc(x.k)}" data-kind="${esc(x.kind)}" title="click to edit this file">${x.kind=="image"?edMedia(x.name,x.k):({video:"🎬",audio:"🎵",doc:"📄",subtitle:"💬"}[x.kind]||"📁")} ${esc(x.name)}<br><small>${esc(x.k=="edits"?"edited":x.k=="edit-inputs"?"uploaded":x.k)}</small></div>`).join("")||'<div class="sub">Nothing yet</div>';fillMedia($("edrecent"))}
+$("edrecent").onclick=e=>{const d=e.target.closest("[data-n]");if(!d)return;if(!EDF.some(f=>f.name==d.dataset.n))EDF.push({name:d.dataset.n,kind:d.dataset.kind,bytes:0});edFilesUI()};
+document.querySelector('.tab[data-t="editv"]').addEventListener("click",()=>edRecent().catch(()=>{}));edChips();
 
 async function loadVideo(){const v=await api("/api/video");if(!v.tiers)return;const g=v.gpu||{};$("vd_hw").textContent=`This PC: ${v.ram_gb} GB RAM, ${g.name||"no GPU"} ${g.vram_gib?g.vram_gib+" GB":""} → tier ${v.detected_tier}, pick ${v.pick}. Installed: ${(v.installed||[]).join(", ")||"none"}. Cloud key: ${v.api_key_set?"set":"not set (AIO_VIDEO_API_KEY in data/config/api.env)"}`;
  $("vd_tiers").innerHTML=v.tiers.map(t=>`<div style="margin:6px 0"><b>${esc(t.label)}</b>${t.detected?" ← this PC":""} <button data-vt="${t.tier}">Download ${t.tier} (${t.download_gb} GB)</button><br>${esc(t.note)}<br>`+t.models.map(m=>`${esc(m.label)}: ${m.download_gb} GB · here ${m.here.w}×${m.here.h}, ${m.here.seconds}s clip ≈ ${Math.max(1,Math.round(m.here.est_s_per_clip/60))} min (${m.here.mode}${m.here.fits?"":", too big for this RAM"})`).join("<br>")+"</div>").join("")+"<div>"+esc(v.cloud.label+": "+v.cloud.note)+"</div>";

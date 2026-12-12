@@ -155,6 +155,36 @@ def cmd_video(a):
         return 0
 
 
+def cmd_edit(a):
+    """Editor: aio-hub edit FILE [FILE...] --do "trim the first 10 seconds and add music" | aio-hub edit check | aio-hub edit ops"""
+    from . import editor
+    cfg = config.load_config()
+    if a.what[:1] == ["check"]:
+        t = editor.tools(cfg)
+        print(json.dumps({k: bool(v) for k, v in t.items()}) if a.json else "\n".join(f"{k:<12} {v or 'missing'}" for k, v in t.items()))
+        return 0
+    if a.what[:1] == ["ops"]:
+        for k, v in editor.OPS.items():
+            print(f"{k:<15} [{'/'.join(v[0])}] {v[4]}")
+        return 0
+    files = [os.path.abspath(f) for f in a.what]
+    bad = [f for f in files if not os.path.isfile(f)]
+    if bad or not a.do:
+        print("usage: aio-hub edit FILE [FILE...] --do \"what to do\"  (missing: " + ", ".join(bad) + ")" if bad else "usage: aio-hub edit FILE [FILE...] --do \"what to do\"")
+        return 2
+    kind, main, extras = editor._split_roles(files, a.do)
+    if a.plan_only:
+        print(json.dumps(editor.plan(a.do, kind, len(main), extras), indent=1))
+        return 0
+    try:
+        r = editor.run(cfg, a.do, files=files, progress=lambda p: print("  ", p, flush=True))
+    except (editor.EditError, ValueError) as e:
+        print("error:", e)
+        return 1
+    print(json.dumps(r, indent=1, default=str) if a.json else "\n".join(r["outputs"]))
+    return 0
+
+
 def cmd_setup_openclaw(a):
     """Point an installed OpenClaw at the hub's local model server and install the hand-off skills, so OpenClaw
     (the brain) can call the research / tools / reasoning engines."""
@@ -229,6 +259,11 @@ def main(argv):
     s.add_argument("what", nargs="*")
     s.add_argument("--json", action="store_true")
     s.add_argument("--dry-run", action="store_true", help="make: stub clips, no model (tests ffmpeg stitching, voiceover, subtitles, watermark)")
+    s = sub.add_parser("edit", help='Editor: edit FILE... --do "trim the first 10 seconds and add music" | edit check | edit ops')
+    s.add_argument("what", nargs="*")
+    s.add_argument("--do", default="", help="what to do, in plain English")
+    s.add_argument("--plan-only", action="store_true", help="print the planned operations, change nothing")
+    s.add_argument("--json", action="store_true")
     s = sub.add_parser("forex", help="quick forex helpers without the model: quote | indicators | backtest")
     s.add_argument("what", choices=("quote", "indicators", "backtest"))
     s.add_argument("pair")
@@ -301,4 +336,4 @@ def main(argv):
             print(f"{s['name']:<18} [{s['engine']}] {s['description']}")
         return 0
     return {"status": cmd_status, "detect": cmd_detect, "config": cmd_config,
-            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex, "video": cmd_video}[a.cmd](a)
+            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex, "video": cmd_video, "edit": cmd_edit}[a.cmd](a)

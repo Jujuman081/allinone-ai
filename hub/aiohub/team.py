@@ -2,11 +2,12 @@
 tell me the summary by voice") is split into ordered steps; engines.run_team executes them, passing each step's result to the
 next, then a reviewer pass writes the final answer. The planner is deterministic (instant, no model call); an explicit Team
 request that the rules can't split falls back to a model-written plan.
-Stages: gather (research, browser, documents, vision) -> process (coding, tools, forex, reasoning) -> render (image, voice)."""
+Stages: gather (research, browser, documents, vision) -> process (coding, tools, forex, reasoning) -> render (image, video) -> edit (editor) -> voice.
+Files made by one step (images, videos, audio, edits) are handed to the steps that depend on it (engines.step_files)."""
 import json, os, re
 from . import llm, router
 
-STAGE = {"research": 0, "browser": 0, "documents": 0, "vision": 0, "screen": 0, "translator": 1, "coding": 1, "tools": 1, "forex": 1, "reasoning": 1, "brain": 1, "image": 2, "voice": 3}
+STAGE = {"research": 0, "browser": 0, "documents": 0, "vision": 0, "screen": 0, "translator": 1, "coding": 1, "tools": 1, "forex": 1, "reasoning": 1, "brain": 1, "image": 2, "video": 2, "editor": 2.5, "voice": 3}
 SEQ_CUE = re.compile(r"\b(then|and then|after that|afterwards|next|finally|once (you|that)'?s? done)\b|"
                      r"(,|;|\band\b)\s*(then\s+)?(also\s+)?(analy[sz]e|tell|show|give|read|speak|say|send|summari[sz]e|write|draft|save|translate|"
                      r"explain|compare|plot|chart|email|check|make|create|find|search|look|open|run|fix|report|brief)\b", re.I)

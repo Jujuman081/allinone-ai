@@ -13,10 +13,11 @@ CATALOG = {   # name: (description, approx download GB)
     "image":     ("Image maker: stable-diffusion.cpp + SD-Turbo (GGUF q8)", 2.1),
     "browser":   ("Browser agent: Playwright + Chromium (portable, visible window, persistent profile)", 0.7),
     "video":     ("Drama Video: official text-to-video model for this PC's tier (LTX-Video 2B / Wan 2.x) + torch/diffusers", 25.4),
+    "editor":    ("Editor: edit videos/photos/documents - portable ffmpeg + pandoc, Pillow, rembg (u2netp), openpyxl; LibreOffice/ImageMagick detected", 0.21),
     "forex":     ("Forex agent: analysis, backtests, paper trading, optional broker auto-trading (no download)", 0.0),
 }
 VISION_MODELS = {"light": ("moondream:1.8b", 1.74), "full": ("qwen2.5vl:7b", 5.97), "mid": ("llava-phi3:3.8b", 2.93)}
-ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser", "video": "video"}
+ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser", "video": "video", "editor": "editor"}
 SD_MODEL_URL = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf"
 WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 PIPER_VOICE = "en_GB-alan-medium"
@@ -41,7 +42,7 @@ def recommend(ram=None, gpu=None, free_gb=None, vision="auto"):
     gpu = detect.gpu() if gpu is None else gpu
     if free_gb is None:
         free_gb = shutil.disk_usage(config.root()).free / 2**30 if os.path.isdir(config.root()) else 50
-    pick = ["documents", "voice", "forex"]
+    pick = ["documents", "voice", "forex", "editor"]
     if ram >= 8:
         pick += ["light", "vision", "browser"]
     if ram >= 12:
@@ -288,6 +289,78 @@ def install_video(cfg, log=print):
     vc["download"] = []
 
 
+EDITOR_PIP = ["pillow", "openpyxl", "rembg", "onnxruntime"]
+EDITOR_SIZES = {"ffmpeg (portable)": 0.09, "pandoc (portable)": 0.03, "Pillow + openpyxl": 0.02, "rembg + onnxruntime": 0.06,
+                "rembg u2netp model": 0.005, "LibreOffice (system install, optional)": 0.35, "ImageMagick (optional)": 0.04}
+FFMPEG_URLS = {"win": "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+               "linux-x86_64": "https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz"}
+PANDOC_VER = "3.6.4"
+U2NETP_URL = "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx"
+
+
+def install_editor(cfg, log=print):
+    """Editor add-on: uses tools already on the PC when found, otherwise fetches portable ffmpeg + pandoc into runtime/, Python libs into
+    runtime/pylibs and the small rembg model. LibreOffice / ImageMagick are system installs: detected, with install hints."""
+    from . import editor
+    root = config.root()
+    rt = os.path.join(root, "runtime")
+    sysn, mach = platform.system(), platform.machine().lower()
+    if not editor.ffmpeg():
+        url = FFMPEG_URLS["win"] if sysn == "Windows" else FFMPEG_URLS["linux-x86_64"] if sysn == "Linux" and mach in ("x86_64", "amd64") else None
+        if url:
+            log("  downloading ffmpeg (~90 MB) ...")
+            arc = os.path.join(rt, "dl", os.path.basename(url))
+            _download(url, arc)
+            dst = os.path.join(rt, "ffmpeg")
+            os.makedirs(dst, exist_ok=True)
+            if arc.endswith(".zip"):
+                with zipfile.ZipFile(arc) as z:
+                    for n in z.namelist():
+                        if n.endswith(("ffmpeg.exe", "ffprobe.exe")):
+                            open(os.path.join(dst, os.path.basename(n)), "wb").write(z.read(n))
+            else:
+                import tarfile
+                with tarfile.open(arc) as t:
+                    for m in t.getmembers():
+                        if os.path.basename(m.name) in ("ffmpeg", "ffprobe"):
+                            f = t.extractfile(m)
+                            p = os.path.join(dst, os.path.basename(m.name))
+                            open(p, "wb").write(f.read())
+                            os.chmod(p, 0o755)
+        else:
+            log("  ffmpeg: install it with your package manager (brew install ffmpeg / apt install ffmpeg)")
+    if not editor.pandoc():
+        plat = {"Windows": f"pandoc-{PANDOC_VER}-windows-x86_64.zip", "Linux": f"pandoc-{PANDOC_VER}-linux-amd64.tar.gz"}.get(sysn)
+        if plat and (sysn == "Windows" or mach in ("x86_64", "amd64")):
+            log("  downloading pandoc (~30 MB) ...")
+            arc = os.path.join(rt, "dl", plat)
+            _download(f"https://github.com/jgm/pandoc/releases/download/{PANDOC_VER}/{plat}", arc)
+            dst = os.path.join(rt, "pandoc")
+            os.makedirs(dst, exist_ok=True)
+            if arc.endswith(".zip"):
+                zipfile.ZipFile(arc).extractall(dst)
+            else:
+                import tarfile
+                tarfile.open(arc).extractall(dst)
+    lib = os.path.join(rt, "pylibs")
+    need = [p for p, mod in zip(EDITOR_PIP, ("PIL", "openpyxl", "rembg", "onnxruntime")) if importlib.util.find_spec(mod) is None and not os.path.isdir(os.path.join(lib, mod))]
+    if need:
+        log("  installing " + ", ".join(need) + " ...")
+        r = subprocess.run([_py_with_pip(), "-m", "pip", "install", "--quiet", "--target", lib] + need)
+        if r.returncode:
+            log("  (some Python packages failed; background removal may be unavailable)")
+    m = os.path.join(root, "models", "rembg", "u2netp.onnx")
+    if not os.path.exists(m):
+        log("  downloading the rembg u2netp model (4.7 MB) ...")
+        _download(U2NETP_URL, m)
+    t = editor.tools(cfg)
+    if not t["libreoffice"]:
+        log("  LibreOffice not found: Office/PDF conversions use built-in fallbacks. Install it for full fidelity: " +
+            ("winget install TheDocumentFoundation.LibreOffice" if sysn == "Windows" else "brew install --cask libreoffice" if sysn == "Darwin" else "sudo apt install libreoffice-writer libreoffice-calc"))
+    if not t["imagemagick"]:
+        log("  ImageMagick not found (optional, only for HEIC/odd formats): " + ("winget install ImageMagick.ImageMagick" if sysn == "Windows" else "brew/apt install imagemagick"))
+
+
 def install(names, vision="auto", log=print):
     """Install add-ons (names: list or 'auto'/'all'/'none'), then enable them in the config."""
     cfg = config.load_config()
@@ -323,6 +396,8 @@ def install(names, vision="auto", log=print):
             install_browser(cfg)
         elif n == "video":
             install_video(cfg, log)
+        elif n == "editor":
+            install_editor(cfg, log)
         if e:
             cfg["engines"][e]["enabled"] = True
         if n == "light":

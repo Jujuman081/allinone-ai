@@ -545,6 +545,34 @@ def run_video(cfg, task, session, skill=None, req=None):
     return {"text": txt, "via": "api" if v["route"] == "api" else "local", "model": str(v["model"]), "videos_out": [v["file"]], "notes": v["notes"]}
 
 
+# ------------------------------------------------------------------ editor (v2.7)
+def step_files(r):
+    """Files a step produced, as names the Editor can find (outputs/videos|images|audio|edits)."""
+    out = []
+    for k in ("edits_out", "videos_out", "images_out"):
+        out += [f for f in (r.get(k) or []) if f]
+    if r.get("audio_out"):
+        out.append(r["audio_out"])
+    return out
+
+
+def run_editor(cfg, task, session, skill=None, req=None):
+    from . import editor
+    req = req or {}
+    ctx = getattr(llm.RUN, "context", "") or ""
+    try:
+        r = editor.run(cfg, task, files=req.get("edit_files"), inputs=req.get("inputs"), context=ctx,
+                       progress=req.get("progress"), emit=activity.emit)
+    except ValueError as e:
+        return {"text": str(e), "via": "guard", "model": "-"}
+    except editor.EditError as e:
+        return {"text": "Editor: " + str(e), "via": "error", "model": "-"}
+    except Exception as e:
+        return {"text": "Editor could not run: " + config.redact(str(e))[:400], "via": "error", "model": "-"}
+    return {"text": editor.describe(r), "via": "local", "model": "ffmpeg/Pillow/LibreOffice", "edits_out": r["names"],
+            "notes": r["notes"], "steps": [{"tool": "edit_" + s["op"], "args": s["params"], "result": f"{s['outputs']} file(s) in {s['seconds']} s"} for s in r["steps"]]}
+
+
 # ------------------------------------------------------------------ image maker
 def run_image(cfg, task, session, skill=None, req=None):
     from . import imagegen
@@ -829,6 +857,7 @@ def run_team(cfg, task, session, skill=None, req=None):
     on_notice, saved_tok = getattr(llm.RUN, "on_notice", None), getattr(llm.RUN, "on_token", None)
     req_mode, source = req.get("req_mode", "auto"), req.get("source", "text")
     chain, ctx, sources, images, work_steps, prev = [], [], [], [], [], None
+    videos, edits = [], []
     last_tr = None
     voice_step = next((s for s in steps if s["engine"] == "voice"), None)
     todo = [s for s in steps if s["engine"] != "voice"]
@@ -846,6 +875,13 @@ def run_team(cfg, task, session, skill=None, req=None):
         started = {}
         T0 = time.time()
 
+        def files_for(st):
+            fs = []
+            for d in st["after"]:
+                if d in results:
+                    fs += step_files(results[d][2])
+            return fs
+
         def ctx_for(st):
             return "\n".join(f"[{results[d][0]}] {results[d][2].get('text', '')[:1500]}" for d in st["after"] if d in results)
 
@@ -856,16 +892,20 @@ def run_team(cfg, task, session, skill=None, req=None):
                 pair = forex.find_pair(task)
                 if pair and not forex.find_pair(stask):
                     stask += f" ({pair})"
+            sreq = dict(req)
+            fs = files_for(st) if st["after"] else []
+            if fs:
+                sreq["inputs"] = fs
             if st["after"]:
                 src = results[st["after"][-1]][0] if st["after"][-1] in results else prev
                 if src and src != eng:
-                    activity.emit("handoff", **{"from": src, "to": eng, "task": stask[:200]})
+                    activity.emit("handoff", **{"from": src, "to": eng, "task": stask[:200], **({"files": fs[:8]} if fs else {})})
             activity.emit("step", engine="team", step=n, tool=eng)
             activity.emit("team_step", id=st["id"], engine=eng, state="running", n=n, total=total)
             if on_notice:
                 on_notice(f"Step {n}/{total}: {eng}…")
             started[st["id"]] = time.time() - T0
-            return eng, stask, _run_step(cfg, eng, stask, session, dict(req), req_mode, source, ctx_for(st))
+            return eng, stask, _run_step(cfg, eng, stask, session, sreq, req_mode, source, ctx_for(st))
 
         def finish(st, out):
             eng, stask, (r, ok, secs) = out
@@ -936,6 +976,8 @@ def run_team(cfg, task, session, skill=None, req=None):
             ctx.append(f"[{eng}] {r.get('text', '')[:1500]}")
             sources += r.get("sources", []) or []
             images += r.get("images_out", []) or []
+            videos += r.get("videos_out", []) or []
+            edits += r.get("edits_out", []) or []
             work_steps.extend(r.get("steps", []) or [])
             chain.append({"engine": eng, "task": stask[:200], "seconds": secs, "via": r.get("via"), "model": r.get("model"), "ok": ok,
                           "mode": getattr(llm.RUN, "mode", ""), "id": sid, "after": next(x for x in todo if x["id"] == sid)["after"],
@@ -980,13 +1022,23 @@ def run_team(cfg, task, session, skill=None, req=None):
                       "model": fin.get("model"), "ok": True, "mode": llm.RUN.mode})
         out = {"text": fin["text"].strip() or "\n".join(ctx), "via": fin.get("via"), "model": fin.get("model"), "chain": chain,
                "sources": sources, "images_out": images, "steps": work_steps, "thinking": fin.get("thinking", "")}
+        if videos:
+            out["videos_out"] = videos
+        if edits:
+            out["edits_out"] = edits
         if voice_step:
             llm.RUN.on_token = None
             activity.emit("handoff", **{"from": prev or "reviewer", "to": "voice", "task": "speak the summary"})
             activity.emit("step", engine="team", step=len(chain) + 1, tool="voice")
             t0 = time.time()
             try:
-                v = RUNNERS["voice"](cfg, out["text"], session, None, {})
+                say = out["text"]
+                if todo and todo[-1]["engine"] == "editor" and edits:
+                    from . import editor as _ed
+                    p = _ed.find_file(edits[-1])
+                    if p and _ed.kind_of(p) == "doc":
+                        say = (_ed.doc_text(p) or say)[:1500]
+                v = RUNNERS["voice"](cfg, say, session, None, {"say": say} if say is not out["text"] else {})
                 out["audio_out"] = v.get("audio_out")
                 chain.append({"engine": "voice", "task": "speak the summary", "seconds": round(time.time() - t0, 1), "via": v.get("via"), "model": v.get("model"), "ok": True})
             except Exception as e:
@@ -1095,10 +1147,10 @@ def run_screen(cfg, task, session, skill=None, req=None):
 
 
 RUNNERS = {"brain": run_brain, "research": run_research, "tools": run_tools, "reasoning": run_reasoning, "coding": run_coding,
-           "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "video": run_video, "forex": run_forex, "browser": run_browser,
+           "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "video": run_video, "editor": run_editor, "forex": run_forex, "browser": run_browser,
            "team": run_team, "translator": run_translator, "scheduler": run_scheduler, "screen": run_screen}
 ADDON_HELP = {"coding": "Qwen2.5-Coder 7B (4.7 GB)", "documents": "nomic-embed-text (0.3 GB)", "vision": "moondream or Qwen2.5-VL",
-              "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "video": "official LTX-Video / Wan model for your tier (Settings -> Drama Video)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.7 GB download)", "translator": "no download", "scheduler": "no download",
+              "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "video": "official LTX-Video / Wan model for your tier (Settings -> Drama Video)", "editor": "ffmpeg + pandoc + rembg (~0.2 GB)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.7 GB download)", "translator": "no download", "scheduler": "no download",
               "screen": "turn on in Settings (needs the Vision add-on)"}
 
 
@@ -1120,13 +1172,15 @@ def run_extension(cfg, task, session, skill=None, req=None, name=None):
 
 # ------------------------------------------------------------------ orchestrator
 def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=True, mode=None, images=None, audio=None,
-        source="text", on_token=None, on_notice=None, on_meta=None):
+        source="text", on_token=None, on_notice=None, on_meta=None, edit_files=None):
     cfg = cfg or config.load_config()
     sid = session_id or store.new_session_id()
     session = store.load_session(sid)
     skill = store.get_skill(skill_name) if skill_name else None
     result = {"session": sid, "handoffs": []}
     req = {"images": images or [], "audio": audio, "source": source}
+    if edit_files:
+        req["edit_files"] = list(edit_files)
     llm.RUN.on_token, llm.RUN.on_notice, llm.RUN.streamed = on_token, on_notice, False
     if on_token:
         _ot = on_token
@@ -1235,10 +1289,14 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                     if _hop_ok:
                         nxt, sub = m.group(1).lower(), m.group(2).strip()
                         result["handoffs"].append({"from": engine, "to": nxt, "task": sub[:300]})
-                        activity.emit("handoff", **{"from": engine, "to": nxt, "task": sub[:200]})
+                        activity.emit("handoff", **{"from": engine, "to": nxt, "task": sub[:200], **({"files": step_files(r)[:8]} if step_files(r) else {})})
                         if guard.screen(sub):
                             r = {"text": guard.refusal(guard.screen(sub)), "via": "guard", "model": "-"}
                             break
+                        _fs = step_files(r)
+                        if _fs:
+                            req["inputs"] = _fs
+                            result["handoffs"][-1]["files"] = _fs[:8]
                         engine, cur_task = nxt, sub if len(sub) > 20 else task
                         continue
                     if m:   # loop or too many hops: answer with what we have
@@ -1285,6 +1343,7 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                                     "via": result.get("via"), "model": result.get("model"), "mode": result.get("mode"),
                                     "handoffs": result["handoffs"], "sources": result.get("sources", []), "steps": result.get("steps", []),
                                     "thinking": result.get("thinking", "")[:8000], "images_out": result.get("images_out", []),
+                                    "videos_out": result.get("videos_out", []), "edits_out": result.get("edits_out", []),
                                     "audio_out": result.get("audio_out"), "chain": result.get("chain", []), "run": result.get("run")})
         store.save_session(session)
     return result

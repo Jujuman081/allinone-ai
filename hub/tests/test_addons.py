@@ -653,7 +653,7 @@ class HttpSettingsTests(Base):
         self.assertEqual(r["engine"], "forex")
         self.assertIn(r["mode"], ("light", "deep"))
         st = call("/api/status")
-        self.assertEqual(len(st["engines"]), 16)
+        self.assertEqual(len(st["engines"]), 17)
         srv.shutdown()
 
 

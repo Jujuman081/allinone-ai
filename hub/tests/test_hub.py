@@ -187,7 +187,7 @@ class HubTests(unittest.TestCase):
             urllib.request.urlopen(bad)
         self.assertEqual(e.exception.code, 403)
         st = json.load(urllib.request.urlopen(urllib.request.Request(base + "/api/status", headers={"X-AIO-Token": srv.token})))
-        self.assertEqual([e["name"] for e in st["engines"]], ["brain", "research", "tools", "reasoning", "team", "translator", "scheduler", "screen", "coding", "documents", "vision", "voice", "image", "forex", "browser", "video"])
+        self.assertEqual([e["name"] for e in st["engines"]], ["brain", "research", "tools", "reasoning", "team", "translator", "scheduler", "screen", "coding", "documents", "vision", "voice", "image", "forex", "browser", "video", "editor"])
         self.assertNotIn(DUMMY_KEY, json.dumps(st))
         srv.shutdown()
 
