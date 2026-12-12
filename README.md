@@ -277,6 +277,12 @@ with a glow and caret, a Light/Deep thinking shimmer, engine cards that pulse wh
 speech audio, animated forex charts with ticking prices (green/red flashes). **Settings → Reduce animations** (and the OS "reduce motion" setting) turns it all down.
 Screenshots: [`docs/screenshots/`](docs/screenshots).
 
+## ✂ Editor (v2.7)
+
+Drop videos, photos or documents into the **✂ Editor** tab (or name them in chat) and say what to do: *"trim the first 10 seconds and add music"*, *"remove the background"*, *"replace 'Draft' with 'Final' then convert to PDF"*, *"compress for WhatsApp"*, *"auto subtitles and burn them in"*. Open-source tools only (ffmpeg, Pillow, rembg, LibreOffice headless, pandoc, pypdf, openpyxl), all local; originals are never changed. Agents work hand to hand: *"make a drama video …, then trim the first 2 seconds and add a title"* runs Drama Video → Editor, *"research … and then save it as a PDF and read it aloud"* runs Research → Editor → Voice, and the Watch panel shows each hand-off with the files it passes. CLI: `aio-hub edit clip.mp4 music.mp3 --do "trim the first 10 seconds and add music"`. Add-on `editor` (~0.21 GB). Full list: [docs/EDITOR.md](docs/EDITOR.md).
+
+![Editor tab](docs/screenshots/43-v27-editor-tab.png)
+
 ## ✨ Animated launcher (v2.6)
 
 The launcher at 127.0.0.1:8090 got a lively motion layer: animated JUJUMAN splash, a living particle + aurora background, glass panels, a state-aware assistant orb (idle / listening / thinking / speaking) with the JUJUMAN name animating in, smooth tab/panel transitions, button ripples and hover lifts, streaming-text glow, shimmering progress bars for model downloads and video jobs. It is plain CSS + vanilla JS (one small canvas, paused when the tab is hidden) and switches itself off with *Reduce animations* or your system's reduced-motion setting.
@@ -305,7 +311,7 @@ The content screen (minors, explicit content, deepfakes of real people, fraud �
 
 ## Tested
 
-`cd hub && python3 -m unittest discover -s tests -p "test_*.py"` → **219 tests, all passing** (v2.6 adds 13 Drama Video tests: tier maths, script parsing, official-repo lock, guardrails, routing, and the full ffmpeg pipeline with a stub generator) (incl. 5 Playwright tests of the phone page in a real headless Chromium, which skip themselves when Chromium is missing) (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
+`cd hub && python3 -m unittest discover -s tests -p "test_*.py"` → **244 tests, all passing** (v2.7 adds 25 Editor tests: planner phrases, every video/photo/document operation on tiny generated files, guardrails, never-overwrite, routing, the /api/edit endpoints and the Drama Video/Image/Research → Editor → Voice hand-off chains) (v2.6 adds 13 Drama Video tests: tier maths, script parsing, official-repo lock, guardrails, routing, and the full ffmpeg pipeline with a stub generator) (incl. 5 Playwright tests of the phone page in a real headless Chromium, which skip themselves when Chromium is missing) (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
 live-gate and every hard limit, kill switch, Full PC access refusals, memory secret refusal, skills, team planner/chain/reviewer, tiers and model switching, watch controls,
 wake matching, scheduler parsing/firing/safety, phone pairing/LAN rules/restrictions, translator, screen helper, download pause/resume/cancel against a fake registry). Live runs on the 16 GB CPU box are listed in the release notes. **v2.3 final pass (all run for real on the box):** every launcher tab and Settings in headless Chromium with zero JS console errors or failed API calls; all 15 agents asked once through the CLI (screen is OFF by design); a fresh `curl | bash` install from GitHub; PSScriptAnalyzer + `install.ps1 -DryRun`; the phone pages over the real HTTPS server with a PIN-paired Full-control phone. **Untested here (v2.3):** a real phone and its microphone/speaker (echo, barge-in thresholds), Web Push against a real push service, the PWA install and service worker on a trusted HTTPS address (it cannot register on the self-signed LAN certificate), real Tailscale / Cloudflare tunnels, a real Windows PC, MetaTrader 5/OANDA. **Live trading was never executed in any test.** **Untested here (v2.2):** a real phone scanning the QR and its microphone over the self-signed certificate; Windows paths for screenshots, OS notifications, speaker playback and the firewall prompt; macOS/Wayland capture; real speaker output and OS notifications (the test box has none); Qwen2.5-VL screen reading; 14B/32B and API-model translation quality; the Arabic voice; downloads on a slow or flaky connection. **Untested here (v2.1):** MetaTrader 5 on a real terminal, OANDA with real credentials,
 Vosk and openWakeWord, the desktop preview, Windows installer paths and the headed browser window, GPU paths, and Qwen2.5-VL 7B / the 14B-70B tiers.
@@ -408,6 +414,8 @@ aio-hub status                        # engines + startup checks
 aio-hub detect                        # RAM/GPU -> recommended tier
 aio-hub config profile hybrid         # or engines.brain.local_model qwen3:14b-q4_K_M
 aio-hub remember "I prefer short answers"
+aio-hub edit clip.mp4 music.mp3 --do "trim the first 10 seconds and add music"   # Editor -> new file in data/outputs/edits
+aio-hub edit check                    # which editing tools this PC has
 ```
 
 ## Credits (open-source parts, used under their licenses)

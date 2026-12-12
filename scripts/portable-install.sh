@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-contained install of AIO Hub (4 engines) into ONE folder - a USB drive or any directory.
 # Runtime (Ollama, optional Node+OpenClaw), models, memory, skills and chat history all stay inside it.
-# Usage: portable-install.sh --dir /media/USB [--model auto|1.7b|4b|8b|14b|32b|70b] [--addons auto|none|coding,documents,vision,voice,image,browser,forex,light,video] [--video-tier auto|8gb|16gb|24gb|32gb|48gb+] [--vision auto|light|mid|full] [--reasoning auto|same|none|TAG]
+# Usage: portable-install.sh --dir /media/USB [--model auto|1.7b|4b|8b|14b|32b|70b] [--addons auto|none|coding,documents,vision,voice,image,browser,forex,light,video,editor] [--video-tier auto|8gb|16gb|24gb|32gb|48gb+] [--vision auto|light|mid|full] [--reasoning auto|same|none|TAG]
 #          [--profile hybrid|local|api] [--no-openclaw] [--no-models] [--import-models OLLAMA_STORE] [--system-ollama]
 set -euo pipefail
 REPO_URL="${AIO_REPO_URL:-https://github.com/Jujuman081/allinone-ai}"; BRANCH="${AIO_BRANCH:-main}"

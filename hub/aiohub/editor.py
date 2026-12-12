@@ -1469,7 +1469,7 @@ def plan(text, kind="video", n_inputs=1, extras=None):
         m = re.search(r"\b(flip|mirror)\b[^.]{0,15}?\b(horizontal\w*|vertical\w*|upside)?", low)
         if m:
             add(m.start(), "rotate", flip="vertical" if (m.group(2) or "").startswith(("vert", "upside")) else "horizontal")
-        m = re.search(r"\b(?:add|put|write|place|overlay)\s+(?:a\s+|the\s+|some\s+)?(title|caption|text|heading|headline|subtitle text|words?)\b[^\"“'‘]{0,40}?" + Q, t, re.I)
+        m = re.search(r"\b(?:add|put|write|place|overlay|and|with|plus)\s+(?:a\s+|the\s+|some\s+)?(title|caption|text|heading|headline|subtitle text|words?)\b[^\"“'‘]{0,40}?" + Q, t, re.I)
         if m:
             title = m.group(1).lower() in ("title", "heading", "headline")
             pos = re.search(r"\b(top[- ]left|top[- ]right|bottom[- ]left|bottom[- ]right|top|bottom|center|centre|middle)\b", low[m.end():m.end() + 40]) or \

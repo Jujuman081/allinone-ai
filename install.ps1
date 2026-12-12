@@ -8,7 +8,8 @@
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1))) -Portable E:\
 
   Options: -Model auto|1.7b|4b|8b|14b|32b|70b  -Reasoning auto|same|TAG  -Mode hybrid|local|api
-           -Addons auto|none|coding,documents,vision,voice,image,browser,forex,video  -Vision auto|light|mid|full
+           -Addons auto|none|coding,documents,vision,voice,image,browser,forex,video,editor  -Vision auto|light|mid|full
+           -EditorSystemTools   also install LibreOffice + ImageMagick with winget for the Editor add-on (~400 MB, optional)
            -VideoTier auto|8gb|16gb|24gb|32gb|48gb+   Drama Video model tier (any tier, regardless of what this PC is detected as)
            -NoOpenClaw  -NoModels  -Branch main
            -DryRun   print every step this would take (downloads, folders, files, shortcuts) and change NOTHING
@@ -25,6 +26,7 @@ param(
   [ValidateSet("auto", "8gb", "16gb", "24gb", "32gb", "48gb+")][string]$VideoTier = $(if ($env:AIO_VIDEO_TIER) { $env:AIO_VIDEO_TIER } else { "auto" }),
   [switch]$NoOpenClaw,
   [switch]$NoModels,
+  [switch]$EditorSystemTools,
   [switch]$DryRun,
   [string]$Branch = "main"
 )
@@ -226,6 +228,12 @@ if ($DryRun) {
       $names = if ($Addons -eq "auto") { @("auto") } else { $Addons -split "," }
       $env:AIO_VIDEO_TIER = $VideoTier
       & $Py $hubPy addons install @names --vision $Vision
+      if ($EditorSystemTools -and ($Addons -eq "auto" -or $names -contains "editor")) {
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+          Out-Msg "Editor: installing LibreOffice + ImageMagick with winget (optional system tools) ..." Cyan
+          foreach ($id in @("TheDocumentFoundation.LibreOffice", "ImageMagick.ImageMagick")) { winget install --id $id -e --silent --accept-package-agreements --accept-source-agreements | Out-Null }
+        } else { Out-Msg "Editor: winget not found; install LibreOffice from libreoffice.org for full Office/PDF conversions" Yellow }
+      }
       if ($LASTEXITCODE) { Out-Msg "some add-ons failed; retry later with: aio-hub addons install <name>" Yellow }
     }
     if ($UseOC) { Write-Section "Wiring OpenClaw to the hub"; & $Py $hubPy setup-openclaw }
