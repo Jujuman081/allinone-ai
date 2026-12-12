@@ -12,10 +12,11 @@ CATALOG = {   # name: (description, approx download GB)
     "voice":     ("Voice agent: faster-whisper base.en + tiny.en (wake word) + Piper voice + runtimes", 0.63),
     "image":     ("Image maker: stable-diffusion.cpp + SD-Turbo (GGUF q8)", 2.1),
     "browser":   ("Browser agent: Playwright + Chromium (portable, visible window, persistent profile)", 0.7),
+    "video":     ("Drama Video: official text-to-video model for this PC's tier (LTX-Video 2B / Wan 2.x) + torch/diffusers", 25.4),
     "forex":     ("Forex agent: analysis, backtests, paper trading, optional broker auto-trading (no download)", 0.0),
 }
 VISION_MODELS = {"light": ("moondream:1.8b", 1.74), "full": ("qwen2.5vl:7b", 5.97), "mid": ("llava-phi3:3.8b", 2.93)}
-ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser"}
+ENGINE_FOR = {"browser": "browser", "light": None, "coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser", "video": "video"}
 SD_MODEL_URL = "https://huggingface.co/Green-Sky/SD-Turbo-GGUF/resolve/main/sd_turbo-f16-q8_0.gguf"
 WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 PIPER_VOICE = "en_GB-alan-medium"
@@ -24,7 +25,13 @@ PIPER_BASE = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/"
 
 def sizes(vision="auto", ram=None):
     v = vision if vision in VISION_MODELS else ("full" if (ram or 0) >= 24 else "light")
-    return {k: (VISION_MODELS[v][1] if k == "vision" else gb) for k, (d, gb) in CATALOG.items()}
+    out = {k: (VISION_MODELS[v][1] if k == "vision" else gb) for k, (d, gb) in CATALOG.items()}
+    try:
+        from . import videogen
+        out["video"] = videogen.MODELS[videogen.recommend(ram=ram)[1] if ram else "ltx-2b"]["dl_gb"] + 2.5   # + torch/diffusers
+    except Exception:
+        pass
+    return out
 
 
 def recommend(ram=None, gpu=None, free_gb=None, vision="auto"):
@@ -243,6 +250,44 @@ def install_image(cfg):
         _download(SD_MODEL_URL, m)
 
 
+VIDEO_PIP = ["diffusers>=0.35", "transformers>=4.51", "accelerate", "sentencepiece", "ftfy", "imageio", "imageio-ffmpeg",
+             "huggingface_hub", "safetensors", "protobuf"]
+
+
+def install_video(cfg, log=print):
+    """Drama Video: downloads the models queued in engines.video.download (any tier, chosen in Settings / CLI regardless of
+    auto-detection) or, when empty, the pick for this machine. Only the official upstream repos in videogen.MODELS can be fetched."""
+    from . import videogen, models as mscreen
+    vc = cfg["engines"]["video"]
+    env = os.environ.get("AIO_VIDEO_TIER", "auto")             # installer: -VideoTier / --video-tier (any tier, regardless of detection)
+    env = videogen.TIERS[env]["primary"] if env in videogen.TIERS else env
+    want = [m for m in (vc.get("download") or []) if m in videogen.MODELS] or ([env] if env in videogen.MODELS else [videogen.recommend()[1]])
+    for mid in want:
+        m = videogen.MODELS[mid]
+        if mscreen.screen_text(mid) or (m.get("repo") and m["repo"] not in videogen.OFFICIAL_REPOS):
+            raise RuntimeError("refused: " + mid)
+        if mid == "storyboard":
+            install_image(cfg)
+            cfg["engines"]["image"]["enabled"] = True
+        else:
+            lib = videogen.video_libs()
+            if not os.path.isdir(os.path.join(lib, "diffusers")):
+                py = _py_with_pip()
+                g = detect.gpu()
+                idx = ("https://download.pytorch.org/whl/cu126" if g and g.get("vendor") == "nvidia" else
+                       None if sys.platform == "darwin" else "https://download.pytorch.org/whl/cpu")
+                log("  installing torch (" + ("CUDA 12.6, keeps GTX 10xx support" if idx and "cu126" in idx else "CPU/Metal") + ") ...")
+                subprocess.run([py, "-m", "pip", "install", "--quiet", "--target", lib, "torch"] + (["--index-url", idx] if idx else []), check=True)
+                log("  installing diffusers + transformers ...")
+                subprocess.run([py, "-m", "pip", "install", "--quiet", "--target", lib] + VIDEO_PIP, check=True)
+            log(f"  downloading {m['label']} from {m['repo']} (~{m['dl_gb']} GB) ...")
+            env = dict(os.environ, PYTHONPATH=lib + os.pathsep + os.environ.get("PYTHONPATH", ""))
+            subprocess.run([sys.executable, videogen.runner_path(), "download", m["repo"]] + ([m["te_repo"]] if m.get("te_repo") else []) +
+                           [videogen.models_dir()], check=True, env=env)
+        vc["installed"] = sorted(set(vc.get("installed") or []) | {mid})
+    vc["download"] = []
+
+
 def install(names, vision="auto", log=print):
     """Install add-ons (names: list or 'auto'/'all'/'none'), then enable them in the config."""
     cfg = config.load_config()
@@ -276,6 +321,8 @@ def install(names, vision="auto", log=print):
             install_image(cfg)
         elif n == "browser":
             install_browser(cfg)
+        elif n == "video":
+            install_video(cfg, log)
         if e:
             cfg["engines"][e]["enabled"] = True
         if n == "light":

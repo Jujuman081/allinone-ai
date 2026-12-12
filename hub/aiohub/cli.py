@@ -41,7 +41,7 @@ def cmd_detect(a):
     tier, rmodel = detect.recommend(ram, g)
     picks, var = addons.recommend(ram, g)
     d = {"ram_gib": ram, "gpu": g, "tier": tier, "model": detect.TIERS[tier][0], "reasoning_model": rmodel,
-         "os": sys.platform, "addons": picks, "vision_variant": var,
+         "os": sys.platform, "addons": picks, "vision_variant": var, "video": __import__("aiohub.videogen", fromlist=["x"]).recommend(ram, g),
          "addon_download_gb": round(sum(addons.sizes(var)[k] for k in picks), 1)}
     print(json.dumps(d) if a.json else "\n".join(f"{k}: {v}" for k, v in d.items()))
     return 0
@@ -113,6 +113,48 @@ def cmd_forex(a):
     return 0
 
 
+def cmd_video(a):
+    """Drama Video: hardware tiers table, download any tier (overrides auto-detection), make a video."""
+    from . import addons, videogen
+    cfg = config.load_config()
+    if a.action == "tiers":
+        t = videogen.table()
+        if a.json:
+            print(json.dumps(t, indent=1))
+            return 0
+        g = t["gpu"] or {}
+        print(f"this PC: {t['ram_gb']} GB RAM, {g.get('name', 'no GPU')} {g.get('vram_gib', '')} -> tier {t['detected_tier']}, pick {t['pick']}")
+        for tr in t["tiers"]:
+            print(f"\n[{tr['tier']}] {tr['label']}{'  <- this PC' if tr['detected'] else ''}: {tr['note']}")
+            for m in tr["models"]:
+                h = m["here"]
+                print(f"   {m['id']:<11} {m['download_gb']:>5} GB  here: {h['mode']}/{h['precision']} {h['w']}x{h['h']} {h['seconds']}s clip "
+                      f"~{h['est_s_per_clip'] // 60} min, RAM peak {h['ram_peak_gb']} GB{'' if h['fits'] else ' (does NOT fit RAM)'}")
+        print("\ncloud:", t["cloud"]["label"], "-", t["cloud"]["note"])
+        return 0
+    if a.action == "install":
+        ids = []
+        for x in a.what or ["auto"]:
+            ids.append(videogen.recommend()[1] if x == "auto" else videogen.TIERS[x]["primary"] if x in videogen.TIERS else x)
+        bad = [i for i in ids if i not in videogen.MODELS]
+        if bad:
+            print("unknown tier/model:", ", ".join(bad), "| tiers:", ", ".join(videogen.TIERS), "| models:", ", ".join(videogen.MODELS))
+            return 2
+        cfg["engines"]["video"]["download"] = ids
+        config.save_config(cfg)
+        addons.install(["video"])
+        return 0
+    if a.action == "make":
+        if a.dry_run:
+            cfg["engines"]["video"]["mode"] = "test"
+        text = " ".join(a.what)
+        if os.path.isfile(text):
+            text = open(text, encoding="utf-8").read()
+        r = videogen.make(cfg, text, progress=lambda p: print("  ", p, flush=True))
+        print(r["path"])
+        return 0
+
+
 def cmd_setup_openclaw(a):
     """Point an installed OpenClaw at the hub's local model server and install the hand-off skills, so OpenClaw
     (the brain) can call the research / tools / reasoning engines."""
@@ -182,6 +224,11 @@ def main(argv):
     s.add_argument("action", choices=("list", "install", "enable", "disable"))
     s.add_argument("names", nargs="*", help="add-on names, or auto / all")
     s.add_argument("--vision", default="auto", choices=("auto", "light", "mid", "full"))
+    s = sub.add_parser("video", help="Drama Video: tiers (hardware -> model table) | install [8gb|16gb|24gb|32gb|48gb+|MODEL|auto] | make SCRIPT_OR_FILE")
+    s.add_argument("action", choices=("tiers", "install", "make"))
+    s.add_argument("what", nargs="*")
+    s.add_argument("--json", action="store_true")
+    s.add_argument("--dry-run", action="store_true", help="make: stub clips, no model (tests ffmpeg stitching, voiceover, subtitles, watermark)")
     s = sub.add_parser("forex", help="quick forex helpers without the model: quote | indicators | backtest")
     s.add_argument("what", choices=("quote", "indicators", "backtest"))
     s.add_argument("pair")
@@ -254,4 +301,4 @@ def main(argv):
             print(f"{s['name']:<18} [{s['engine']}] {s['description']}")
         return 0
     return {"status": cmd_status, "detect": cmd_detect, "config": cmd_config,
-            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex}[a.cmd](a)
+            "setup-openclaw": cmd_setup_openclaw, "addons": cmd_addons, "forex": cmd_forex, "video": cmd_video}[a.cmd](a)

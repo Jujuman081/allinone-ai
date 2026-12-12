@@ -8,7 +8,8 @@
     & ([scriptblock]::Create((irm https://raw.githubusercontent.com/Jujuman081/allinone-ai/main/install.ps1))) -Portable E:\
 
   Options: -Model auto|1.7b|4b|8b|14b|32b|70b  -Reasoning auto|same|TAG  -Mode hybrid|local|api
-           -Addons auto|none|coding,documents,vision,voice,image,browser,forex  -Vision auto|light|mid|full
+           -Addons auto|none|coding,documents,vision,voice,image,browser,forex,video  -Vision auto|light|mid|full
+           -VideoTier auto|8gb|16gb|24gb|32gb|48gb+   Drama Video model tier (any tier, regardless of what this PC is detected as)
            -NoOpenClaw  -NoModels  -Branch main
            -DryRun   print every step this would take (downloads, folders, files, shortcuts) and change NOTHING
   The same options can be given as environment variables: AIO_PORTABLE, AIO_MODEL, AIO_REASONING, AIO_MODE.
@@ -21,6 +22,7 @@ param(
   [ValidateSet("hybrid", "local", "api")][string]$Mode = $(if ($env:AIO_MODE) { $env:AIO_MODE } else { "hybrid" }),
   [string]$Addons = $(if ($env:AIO_ADDONS) { $env:AIO_ADDONS } else { "auto" }),
   [string]$Vision = $(if ($env:AIO_VISION) { $env:AIO_VISION } else { "auto" }),
+  [ValidateSet("auto", "8gb", "16gb", "24gb", "32gb", "48gb+")][string]$VideoTier = $(if ($env:AIO_VIDEO_TIER) { $env:AIO_VIDEO_TIER } else { "auto" }),
   [switch]$NoOpenClaw,
   [switch]$NoModels,
   [switch]$DryRun,
@@ -222,6 +224,7 @@ if ($DryRun) {
       Write-Section "Add-on agents (optional) - sizes below, defaults picked for this PC"
       & $Py $hubPy addons list --vision $Vision
       $names = if ($Addons -eq "auto") { @("auto") } else { $Addons -split "," }
+      $env:AIO_VIDEO_TIER = $VideoTier
       & $Py $hubPy addons install @names --vision $Vision
       if ($LASTEXITCODE) { Out-Msg "some add-ons failed; retry later with: aio-hub addons install <name>" Yellow }
     }

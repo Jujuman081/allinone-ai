@@ -614,7 +614,7 @@ class ServerTests(Base):
             self.assertEqual(http(b + "/api/models/pull", {"tag": "bad tag!"}, h)[0], 400)
             st = http(b + "/api/status", headers=h)[1]
             self.assertEqual(st["version"], __import__("aiohub").__version__)
-            self.assertEqual(len(st["engines"]), 15)
+            self.assertEqual(len(st["engines"]), 16)
         finally:
             srv.shutdown()
 

@@ -169,6 +169,44 @@ body.reduce #splash{display:none}
 @keyframes barflow{to{background-position:-200% 0}}
 #pairqr{background:#fff;border-radius:12px;padding:10px;display:inline-block;animation:viewin .4s var(--ease) both}#pairqr svg{display:block;width:230px;height:230px}
 .lang{display:inline-block;margin:2px 4px 2px 0}.q-high{color:#8ff0d8}.q-good{color:#a6e3a1}.q-limited{color:var(--warn)}.q-poor{color:var(--bad)}
+
+/* ---- v2.6 motion layer (JUJUMAN): living background, glass panels, state-aware hero orb, micro-interactions. Respects reduced motion. ---- */
+#bgfx{position:fixed;inset:0;z-index:-1;pointer-events:none}
+body::before{content:"";position:fixed;inset:-20%;z-index:-2;pointer-events:none;background:conic-gradient(from 0deg at 30% 40%,#8a6bff22,#34d3b01c,#ff6bb514,#8a6bff22);filter:blur(80px);animation:aurora 26s linear infinite}
+@keyframes aurora{to{transform:rotate(360deg)}}
+aside,#tabs{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);background:#0f1219b8}
+.card,.job,.stat,.msg .body,.warnbox{transition:transform .25s var(--ease),box-shadow .25s,border-color .25s}
+.card:hover,.job:hover,.stat:hover{transform:translateY(-3px);box-shadow:0 10px 28px #0007,0 0 0 1px #8a6bff55}
+@keyframes cardin{from{opacity:0;transform:translateX(24px) scale(.97)}to{opacity:1;transform:none}}
+.pill,.chip,.tag,.badge{transition:transform .2s var(--ease),box-shadow .2s,filter .2s}.pill:hover,.tag:hover,.badge:hover{transform:translateY(-2px) scale(1.04);filter:brightness(1.15);box-shadow:0 4px 14px #34d3b033}
+button{position:relative;overflow:hidden}button::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at var(--rx,50%) var(--ry,50%),#ffffff40 0,transparent 60%);opacity:0;transition:opacity .4s}
+button.rip::after{opacity:1;transition:none}
+.new{background-size:200% 200%;animation:gshift 6s ease-in-out infinite}@keyframes gshift{50%{background-position:100% 50%}}
+textarea,input,select{transition:box-shadow .25s,border-color .25s,transform .2s}textarea:focus{box-shadow:0 0 0 3px #8a6bff2e,0 0 24px #34d3b022}
+.msg.bot .body,.msg.bot>div{animation:msgglow 1.2s var(--ease) both}@keyframes msgglow{from{box-shadow:0 0 0 1px #34d3b066,0 0 26px #34d3b033}to{box-shadow:none}}
+.cursor,.caret{display:inline-block;width:8px;height:1em;vertical-align:-2px;margin-left:2px;border-radius:2px;background:var(--g);animation:blink 1s steps(1) infinite;box-shadow:0 0 10px #34d3b0}
+progress,.dlbar,.job .bar{position:relative;overflow:hidden}
+.job .bar i,.job progress::-webkit-progress-value{background:linear-gradient(90deg,#8a6bff,#34d3b0,#8a6bff);background-size:200% 100%;animation:barflow 1.4s linear infinite}
+.job{animation:rowin .45s var(--ease) both}
+#hero{position:absolute;left:0;right:0;top:14vh;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;pointer-events:none;z-index:0;animation:rise .7s var(--ease) both}main:has(#log .msg) #hero,main:has(.view.show:not(#chatv)) #hero{display:none}#log>.sub:only-child{opacity:0}
+#hero .horb{width:120px;height:120px;border-radius:50%;position:relative;background:radial-gradient(circle at 35% 30%,#d8fff5,#34d3b0 40%,#4b34c9 75%,#1a1440);box-shadow:0 0 40px #34d3b077,inset -10px -14px 30px #0006;animation:float 5s ease-in-out infinite,hue 14s linear infinite}
+#hero .horb::before,#hero .horb::after{content:"";position:absolute;inset:-14px;border-radius:50%;border:2px solid #34d3b066;animation:ring 2.6s ease-out infinite}#hero .horb::after{animation-delay:1.3s;border-color:#8a6bff66}
+@keyframes float{50%{transform:translateY(-10px) scale(1.03)}}@keyframes hue{to{filter:hue-rotate(360deg)}}
+body.st-thinking #hero .horb{animation:float 1.6s ease-in-out infinite,hue 3s linear infinite;box-shadow:0 0 60px #8a6bffaa}
+body.st-speaking #hero .horb{animation:talk .35s ease-in-out infinite alternate}@keyframes talk{to{transform:scale(1.1);box-shadow:0 0 70px #8a6bffcc}}
+body.st-listening #hero .horb{box-shadow:0 0 50px #34d3b0cc;animation:talk .9s ease-in-out infinite alternate}
+#hero .hstate{font-size:11px;letter-spacing:.3em;text-transform:uppercase;color:var(--mute)}
+#hero .hname{font-size:22px;font-weight:800;letter-spacing:.35em}#hero .hname span{display:inline-block;color:#c9f7ec;text-shadow:0 0 14px #34d3b0aa,0 0 2px #8a6bff;animation:letter .8s var(--ease) both}#hero .hname span:nth-child(even){color:#d9ccff;text-shadow:0 0 14px #8a6bffaa}
+@keyframes letter{from{opacity:0;transform:translateY(16px) rotateX(80deg)}to{opacity:1;transform:none}}
+#splash .logo{animation:logoin 1s var(--ease) both}@keyframes logoin{from{opacity:0;transform:scale(.7);filter:blur(12px)}to{opacity:1;transform:none;filter:none}}
+#splash .brandmark{display:inline-block;animation:brandpop 1.4s .4s var(--ease) both}@keyframes brandpop{0%{opacity:0;letter-spacing:1em;filter:blur(8px)}100%{opacity:1;filter:none}}
+#splash::before{content:"";position:absolute;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,#8a6bff33,#34d3b01a 45%,transparent 70%);animation:float 4s ease-in-out infinite}
+.dlg,dialog,.modal{animation:dlg .35s var(--ease) both}
+.item{transition:background .2s,transform .25s var(--ease),color .2s,box-shadow .25s}.item:hover{box-shadow:inset 3px 0 0 var(--acc2)}
+img[data-f],video[data-v]{border-radius:12px;animation:imgin .8s var(--ease) both;box-shadow:0 10px 30px #0008}
+#vd_tiers>div{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#ffffff05;animation:rowin .45s var(--ease) both;transition:transform .25s var(--ease),border-color .25s}#vd_tiers>div:hover{transform:translateX(4px);border-color:var(--acc)}
+@media (prefers-reduced-motion:reduce){body::before,#bgfx{display:none}}
+body.reduce::before,body.reduce #bgfx{display:none}
 </style></head><body>
 <div id="splash"><div class="logo">AIO <b>Hub</b></div><div class="ringl"></div><div class="by">Built by <span class="brandmark">JUJUMAN</span></div><div class="ld"><i></i></div><div class="sub" id="splashmsg">starting engines…</div></div>
 <aside>
@@ -261,6 +299,13 @@ body.reduce #splash{display:none}
   <h3 style="margin:10px 0 4px">Recommended models</h3><div id="mi_rec" class="sub">Loading…</div>
   <h3 style="margin:10px 0 4px">Installed models</h3><div id="mi_inst" class="sub">Loading…</div>
   <div class="sub" id="mi_jobs"></div>
+  <h2 id="s_video_h">Drama Video</h2>
+  <div class="sub">Turns a drama script or scene idea into short clips, scene by scene, stitched into one video with voiceover, subtitles and a small JUJUMAN watermark. Official, safety-intact models only (LTX-Video, Wan). Pick any tier below to download it, whatever this PC was detected as. In chat: <code>make a drama video: ...</code></div>
+  <div class="sub" id="vd_hw">Detecting hardware…</div><div id="vd_tiers" class="sub"></div>
+  <div class="row"><label style="margin:0">Mode <select id="vd_mode"><option value="auto">auto</option><option value="local">local model</option><option value="storyboard">storyboard motion</option><option value="api">cloud API (MiniMax H3)</option></select></label>
+  <label style="margin:0">Model <select id="vd_model"><option value="auto">auto (this PC)</option><option>storyboard</option><option>ltx-2b</option><option>wan21-1.3b</option><option>wan22-5b</option><option>wan21-14b</option><option>wan22-a14b</option></select></label></div>
+  <div class="row"><label style="margin:0"><input type="checkbox" id="vd_wm" style="width:auto"> JUJUMAN watermark</label><label style="margin:0"><input type="checkbox" id="vd_vo" style="width:auto"> Voiceover (Piper)</label><label style="margin:0"><input type="checkbox" id="vd_sub" style="width:auto"> Subtitles</label><label style="margin:0"><input type="checkbox" id="vd_burn" style="width:auto"> Burn subtitles in</label></div>
+  <div class="sub" id="vd_msg"></div>
   <h2>About</h2><div class="sub">AIO Hub <span id="ver3"></span> · Built by <b class="brandmark">JUJUMAN</b> · MIT licence · all processing stays on your computer unless you add an API key.</div><h2>Appearance</h2><div class="row"><label style="margin:0"><input type="checkbox" id="s_reduce" style="width:auto"> Reduce animations</label><span class="sub" style="margin:0">(also follows your system's reduced-motion setting)</span></div>
   <h2>Wake word (always listening)</h2>
   <div class="sub">100% local. Off by default. When ON, the browser listens for loud-enough speech, sends only that short clip to your own hub, which checks it for the name below and throws it away. Nothing is stored except a rolling buffer of under 1 s in memory.</div>
@@ -333,6 +378,7 @@ function render(m,nofx){
  const hops=(m.handoffs||[]).map(h=>`<span class="tag t-${esc(h.from)}">${esc(h.from)}</span>→`).join("");
  let x=`<div class="msg bot${nofx?" nofx":""}"><div class="meta">${hops}<span class="tag t-${esc(m.engine)}">${esc(m.engine)}</span>${m.mode&&m.mode!="-"?`<span class="tag mode m-${esc(m.mode)}">${esc(m.mode)}</span>`:""}${esc(m.via||"")} · ${esc(m.model||"")}${(m.notes||[]).map(n=>" · "+esc(n)).join("")}${m.run&&m.run!="x"&&["tools","browser","research","coding","forex","reasoning"].includes(m.engine)?watchLink(m.run):""}</div><div class="body">${esc(m.content??m.text)}</div>`;
  for(const f of (m.images_out||[]))x+=`<img alt="generated image" data-f="${esc(f)}" src="">`;
+ for(const f of (m.videos_out||[]))x+=`<video controls style="max-width:100%" data-v="${esc(f)}"></video>`;
  if(m.audio_out)x+=`<audio controls data-a="${esc(m.audio_out)}"></audio>`;
  if(m.sources&&m.sources.length)x+=`<div class="src">`+m.sources.map(s=>s.url?`<div>[${s.n}] <a target="_blank" rel="noopener noreferrer" href="${esc(s.url)}">${esc(s.title)}</a></div>`:`<div>[${s.n}] ${esc(s.title)}</div>`).join("")+`</div>`;
  if(m.steps&&m.steps.length)x+=`<details><summary>${m.steps.length} tool step(s)</summary><pre>${esc(m.steps.map(s=>"▸ "+s.tool+" "+JSON.stringify(s.args)+"\n"+s.result).join("\n\n"))}</pre></details>`;
@@ -341,7 +387,7 @@ function render(m,nofx){
  if(m.chain&&m.chain.length)x+=`<details class="chain"><summary>⛓ ${m.chain.length} steps · ${m.chain.map(c=>esc(c.engine)).join(" → ")}</summary><div class="chainrows">${m.chain.map(c=>`<div><span class="tag t-${esc(c.engine=="reviewer"?"guard":c.engine)}">${esc(c.engine)}</span> ${esc(c.task)} <small>${esc(c.seconds)}s · ${esc(c.model||"")}</small></div>`).join("")}</div></details>`;
  if(m.skill_offer)x+=`<div class="confirm skoffer" data-o="${esc(JSON.stringify(m.skill_offer))}"><b>Save this as a skill?</b> I did it in ${esc(m.skill_offer.steps)} steps. Next time a similar request will reuse them. <button onclick="saveSkill(this)">Save skill “${esc(m.skill_offer.name)}”</button> <button onclick="this.parentNode.remove()">No thanks</button></div>`;
  return x+"</div>"}
-async function fillMedia(root){for(const i of root.querySelectorAll("img[data-f]:not([src^=blob])")){const r=await fetch("/api/output/images/"+encodeURIComponent(i.dataset.f),{headers:H});if(r.ok)i.src=URL.createObjectURL(await r.blob())}
+async function fillMedia(root){for(const v of root.querySelectorAll("video[data-v]:not([src])")){const r=await fetch("/api/output/videos/"+encodeURIComponent(v.dataset.v),{headers:H});if(r.ok)v.src=URL.createObjectURL(await r.blob())}for(const i of root.querySelectorAll("img[data-f]:not([src^=blob])")){const r=await fetch("/api/output/images/"+encodeURIComponent(i.dataset.f),{headers:H});if(r.ok)i.src=URL.createObjectURL(await r.blob())}
  for(const a of root.querySelectorAll("audio[data-a]:not([src])")){const r=await fetch("/api/output/audio/"+encodeURIComponent(a.dataset.a),{headers:H});if(r.ok)a.src=URL.createObjectURL(await r.blob())}}
 async function confirmAct(btn,ok){const box=btn.closest(".confirm");const r=await api("/api/confirm",{id:box.dataset.id,approve:ok});box.innerHTML=`<pre>${esc(r.text||r.error)}</pre>`}
 async function loadSessions(){const s=await api("/api/sessions");$("sessions").innerHTML=(s.error?[]:s).map(x=>`<div class="item ${x.id==SID?"on":""}" data-n="${esc(x.id)}" onclick="openS(this.dataset.n)">${esc(x.title)} <small>${x.count/2|0}</small></div>`).join("")||'<div class="sub">No chats yet</div>'}
@@ -473,7 +519,7 @@ $("agstop").onclick=async()=>{await api("/api/forex/live/stop",{});trader()};
 $("kill").onclick=async()=>{const r=await api("/api/forex/live/kill",{});alert("KILL switch: closed "+(r.closed??0)+" position(s)"+(r.error?" · "+r.error:"")+". Agent stopped and live mode disabled.");trader()};
 setInterval(()=>{if($("forexv").classList.contains("show"))trader()},15000);
 // ---------- settings
-async function openSettings(){SETT=await api("/api/settings");$("s_think").value=SETT.thinking.default;$("s_prof").value=SETT.profile;$("s_full").checked=SETT.full_access;$("s_reduce").checked=RM();$("s_phrase").value="";const W=SETT.wake||{};$("s_wenable").checked=!!W.enabled;$("s_wname").value=W.name||"";$("s_wsens").value=W.sensitivity??70;$("s_wsv").textContent=$("s_wsens").value;$("s_weng").value=W.engine||"whisper";$("s_wchime").checked=W.chime!==false;$("s_wres").textContent=W.available?"":"Wake word needs the Voice add-on (aio-hub addons install voice).";$("s_wenable").disabled=!W.available;$("s_phr").textContent="Phrase: "+SETT.full_phrase;
+async function openSettings(){SETT=await api("/api/settings");loadVideo().catch(()=>{});$("s_think").value=SETT.thinking.default;$("s_prof").value=SETT.profile;$("s_full").checked=SETT.full_access;$("s_reduce").checked=RM();$("s_phrase").value="";const W=SETT.wake||{};$("s_wenable").checked=!!W.enabled;$("s_wname").value=W.name||"";$("s_wsens").value=W.sensitivity??70;$("s_wsv").textContent=$("s_wsens").value;$("s_weng").value=W.engine||"whisper";$("s_wchime").checked=W.chime!==false;$("s_wres").textContent=W.available?"":"Wake word needs the Voice add-on (aio-hub addons install voice).";$("s_wenable").disabled=!W.available;$("s_phr").textContent="Phrase: "+SETT.full_phrase;
  tierUI();extUI();miUI();$("m_skl").checked=!!(SETT.skills&&SETT.skills.learn);$("s_lim").innerHTML=Object.entries(SETT.forex.live).filter(([k,v])=>typeof v=="number").map(([k,v])=>`<div><label>${esc(k)}</label><input data-k="${esc(k)}" value="${esc(v)}"></div>`).join("");v22Settings();$("dlg").showModal()}
 $("s_save").onclick=async()=>{const lim={};$("s_lim").querySelectorAll("input").forEach(i=>{const o=SETT.forex.live[i.dataset.k];if(String(o)!=i.value)lim[i.dataset.k]=i.value});
  const mods={};$("s_eng").querySelectorAll("input").forEach(i=>{if(SETT.models[i.dataset.e]!=i.value)mods[i.dataset.e]=i.value});const b={light_model:$("s_light").value,deep_model:$("s_deep").value,wake:{enabled:$("s_wenable").checked,name:$("s_wname").value,sensitivity:+$("s_wsens").value,engine:$("s_weng").value,chime:$("s_wchime").checked},thinking:$("s_think").value,profile:$("s_prof").value,full_access:$("s_full").checked,phrase:$("s_phrase").value};if(Object.keys(lim).length)b.live_limits=lim;if(Object.keys(mods).length)b.models=mods;
@@ -697,4 +743,30 @@ async function pairNow(level){level=level==="control"?"control":"limited";const 
  let left=r.expires_s;const n0=(await api("/api/phone")).devices.length;clearInterval(PAIRT);$("pairdlg").showModal();PAIRT=setInterval(async()=>{left--;$("pairtime").textContent=Math.floor(left/60)+":"+String(left%60).padStart(2,"0");if(left%3==0){const p=await api("/api/phone");if(p.devices&&p.devices.length>n0){clearInterval(PAIRT);$("pairdlg").close();toast("Phone paired",p.devices[p.devices.length-1].name);phoneUI()}}if(left<=0){clearInterval(PAIRT);$("pairqr").innerHTML="expired"}},1000)}
 let PLV="limited";$("s_phonepair").onclick=()=>{PLV="limited";pairNow(PLV)};$("s_phonepairctl").onclick=()=>{PLV="control";pairNow(PLV)};$("pairnew").onclick=()=>pairNow(PLV);$("pairdlg").addEventListener("close",()=>clearInterval(PAIRT));
 loadDl();loadAddonButtons();pollNotifs(true);
+
+async function loadVideo(){const v=await api("/api/video");if(!v.tiers)return;const g=v.gpu||{};$("vd_hw").textContent=`This PC: ${v.ram_gb} GB RAM, ${g.name||"no GPU"} ${g.vram_gib?g.vram_gib+" GB":""} → tier ${v.detected_tier}, pick ${v.pick}. Installed: ${(v.installed||[]).join(", ")||"none"}. Cloud key: ${v.api_key_set?"set":"not set (AIO_VIDEO_API_KEY in data/config/api.env)"}`;
+ $("vd_tiers").innerHTML=v.tiers.map(t=>`<div style="margin:6px 0"><b>${esc(t.label)}</b>${t.detected?" ← this PC":""} <button data-vt="${t.tier}">Download ${t.tier} (${t.download_gb} GB)</button><br>${esc(t.note)}<br>`+t.models.map(m=>`${esc(m.label)}: ${m.download_gb} GB · here ${m.here.w}×${m.here.h}, ${m.here.seconds}s clip ≈ ${Math.max(1,Math.round(m.here.est_s_per_clip/60))} min (${m.here.mode}${m.here.fits?"":", too big for this RAM"})`).join("<br>")+"</div>").join("")+"<div>"+esc(v.cloud.label+": "+v.cloud.note)+"</div>";
+ const s=v.settings||{};$("vd_mode").value=s.mode||"auto";$("vd_model").value=s.model||"auto";$("vd_wm").checked=s.watermark!==false;$("vd_vo").checked=s.voiceover!==false;$("vd_sub").checked=s.subtitles!==false;$("vd_burn").checked=!!s.burn_subtitles}
+async function saveVideo(){await api("/api/video",{action:"set",settings:{mode:$("vd_mode").value,model:$("vd_model").value,watermark:$("vd_wm").checked,voiceover:$("vd_vo").checked,subtitles:$("vd_sub").checked,burn_subtitles:$("vd_burn").checked}});$("vd_msg").textContent="Saved."}
+for(const id of ["vd_mode","vd_model","vd_wm","vd_vo","vd_sub","vd_burn"])$(id).onchange=saveVideo;
+$("vd_tiers").onclick=async e=>{const t=e.target.dataset&&e.target.dataset.vt;if(!t)return;const r=await api("/api/video",{action:"download",tier:t});$("vd_msg").textContent=r.error?r.error:"Queued "+t+": watch the Downloads tab.";if(typeof loadDl==="function")loadDl()};
+
+/* v2.6 motion layer: particle background (pauses when hidden / reduced motion), button ripples, state-aware hero orb */
+(function(){
+ const reduce=()=>document.body.classList.contains("reduce")||matchMedia("(prefers-reduced-motion: reduce)").matches;
+ const c=document.createElement("canvas");c.id="bgfx";document.body.prepend(c);const x=c.getContext("2d");let W,H,P=[];
+ function size(){W=c.width=innerWidth;H=c.height=innerHeight;const n=Math.min(70,Math.round(W*H/22000));P=Array.from({length:n},()=>({x:Math.random()*W,y:Math.random()*H,vx:(Math.random()-.5)*.25,vy:(Math.random()-.5)*.25,r:Math.random()*1.8+.4,h:Math.random()<.5?168:256}))}
+ size();addEventListener("resize",size);
+ function tick(){if(!document.hidden&&!reduce()){x.clearRect(0,0,W,H);const sp=document.body.classList.contains("st-thinking")?3:1;
+  for(const p of P){p.x=(p.x+p.vx*sp+W)%W;p.y=(p.y+p.vy*sp+H)%H;x.beginPath();x.arc(p.x,p.y,p.r,0,7);x.fillStyle="hsla("+p.h+",80%,70%,.55)";x.fill()}
+  for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++){const a=P[i],b=P[j],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<110){x.strokeStyle="rgba(138,107,255,"+(.12*(1-d/110))+")";x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke()}}}
+  requestAnimationFrame(tick)}
+ requestAnimationFrame(tick);
+ document.addEventListener("pointerdown",e=>{const b=e.target.closest&&e.target.closest("button");if(!b||reduce())return;const r=b.getBoundingClientRect();b.style.setProperty("--rx",(e.clientX-r.left)+"px");b.style.setProperty("--ry",(e.clientY-r.top)+"px");b.classList.add("rip");setTimeout(()=>b.classList.remove("rip"),60)});
+ (function hero(){const log=document.getElementById("log");if(!log||document.getElementById("hero"))return;
+  log.insertAdjacentHTML("beforebegin",'<div id="hero"><div class="horb"></div><div class="hname">'+"JUJUMAN".split("").map((ch,i)=>'<span style="animation-delay:'+(i*.07)+'s">'+ch+'</span>').join("")+'</div><div class="hstate" id="hstate">ready</div><div class="sub">New chat. Everything stays in this folder / drive. Try: <i>make a drama video: two friends meet in the rain</i></div></div>')})();
+ setInterval(()=>{const b=document.body,o=document.getElementById("orb");let s="idle";
+  if(document.querySelector("#th,.think"))s="thinking";else if([...document.querySelectorAll("audio")].some(a=>!a.paused)||(o&&o.classList.contains("speak")))s="speaking";else if(o&&o.classList.contains("on"))s="listening";
+  for(const k of ["idle","thinking","speaking","listening"])b.classList.toggle("st-"+k,k===s);const h=document.getElementById("hstate");if(h)h.textContent=s==="idle"?"ready":s},300);
+})();
 </script></body></html>

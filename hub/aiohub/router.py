@@ -33,6 +33,9 @@ RULES = {
                r"speech[- ]to[- ]text|stt|voice message|audio file)\b", 3)],
     "image": [(r"\b(draw|paint|generate|create|make|render|design|illustrate)\b.{0,25}\b(image|picture|photo|illustration|artwork|painting|logo|wallpaper|poster|portrait|sketch)\b", 4),
               (r"\b(image of|picture of|photo of|drawing of|painting of)\b", 2), (r"\b(stable diffusion|text[- ]to[- ]image)\b", 4)],
+    "video": [(r"\b(make|create|generate|render|produce|shoot|film|turn|animate)\b.{0,40}\b(video|clip|film|movie|short film|animation|drama)\b", 5),
+              (r"\b(drama video|text[- ]to[- ]video|video (of|from) (this|my|the) (script|scene|story))\b", 6),
+              (r"\b(scene|script|story)\b.{0,40}\b(into|to|as) (a )?(video|clip|film|movie)\b", 6)],
     "browser": [(r"\b(browse|browser|navigate to|surf)\b", 4),
                 (r"\b(go to|open|visit|head to|pull up|load)\b.{0,30}\b(site|website|web ?site|web ?page|homepage|[\w-]+\.(com|org|net|io|ng|co|gov|edu|dev|ai|app|info)(/\S*)?)\b", 4),
                 (r"\b(log ?in to|sign ?in to|fill (in|out) (the|this) form|click (on )?(the|a) (button|link)|scroll (down|up) (the|this) page)\b", 3),
@@ -71,6 +74,7 @@ ENGINE_HELP = {
     "vision": "look at images and screenshots: describe, read text, answer questions",
     "voice": "speech: transcribe audio, read text aloud",
     "image": "generate a picture from a text description",
+    "video": "turn a drama script or scene idea into short video clips stitched into one video (voiceover, subtitles)",
     "browser": "drive a real web browser: open sites, search, click, type, scroll, read pages, take screenshots, download files",
     "team": "a big multi-part job: a planner splits it into steps, runs several agents in order and a reviewer checks the result",
     "translator": "translate text between English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba and Igbo (small-language quality is limited and flagged)",
@@ -78,7 +82,7 @@ ENGINE_HELP = {
     "screen": "look at the user's screen right now (screenshot + vision) and help with what is on it",
     "forex": "currency prices, technical analysis, trade ideas, backtests, paper trading",
 }
-TIE_ORDER = ("scheduler", "screen", "translator", "forex", "browser", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
+TIE_ORDER = ("scheduler", "screen", "translator", "forex", "browser", "video", "image", "vision", "documents", "tools", "coding", "research", "reasoning")
 
 
 def score(text):

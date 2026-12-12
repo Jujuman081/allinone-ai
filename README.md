@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.5: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
+# AIO Hub v2.6: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
 
 </div>
 
@@ -57,6 +57,7 @@ from coding to tools by itself. Turn the planner off with `team.auto = false` in
 | 🛠 **Tools** | files, shell and Python in a sandbox folder; opt-in **Full PC access** | Qwen3 | – | `AIO_API_MODEL` |
 | 🧮 **Reasoning** | maths, logic, careful decisions | DeepSeek-R1 8B | 5.2 GB | `AIO_API_REASONING_MODEL` |
 | 👥 **Team** | planner → agents in sequence/parallel → reviewer | Qwen3 | – | `AIO_API_MODEL` |
+| 🎬 **Drama Video** | script / idea → scene clips → one MP4 with voiceover, subtitles and JUJUMAN watermark | LTX-Video 2B (16 GB tier); Wan 2.1/2.2 on bigger PCs; storyboard on 8 GB | 2.1–126 GB by tier | MiniMax H3 API (`AIO_VIDEO_API_KEY`) |
 | 🌍 **Translator** | English, French, Arabic, Nigerian Pidgin, Hausa, Yoruba, Igbo (+ Spanish, Portuguese, German, Swahili); back-translation check and an honest reliability note on every answer | Qwen3 8B (no thinking) | – | `AIO_API_MODEL` (strongly recommended for Hausa/Yoruba/Igbo) |
 | ⏰ **Scheduler** | "remind me in 20 minutes…", "every morning at 7 research Lagos news and read it by voice"; notifications and spoken alerts | none (deterministic parser) | – | – |
 | 🖥 **Screen helper** | "what's on my screen?": takes a screenshot only when you ask, reads it with the **local** vision model | moondream 1.8B or Qwen2.5-VL 7B | uses Vision | – |
@@ -276,9 +277,35 @@ with a glow and caret, a Light/Deep thinking shimmer, engine cards that pulse wh
 speech audio, animated forex charts with ticking prices (green/red flashes). **Settings → Reduce animations** (and the OS "reduce motion" setting) turns it all down.
 Screenshots: [`docs/screenshots/`](docs/screenshots).
 
+## ✨ Animated launcher (v2.6)
+
+The launcher at 127.0.0.1:8090 got a lively motion layer: animated JUJUMAN splash, a living particle + aurora background, glass panels, a state-aware assistant orb (idle / listening / thinking / speaking) with the JUJUMAN name animating in, smooth tab/panel transitions, button ripples and hover lifts, streaming-text glow, shimmering progress bars for model downloads and video jobs. It is plain CSS + vanilla JS (one small canvas, paused when the tab is hidden) and switches itself off with *Reduce animations* or your system's reduced-motion setting.
+
+![animated home](docs/screenshots/40-v26-animated-home.png)
+
+![Drama Video tiers](docs/screenshots/41-v26-drama-video-tiers.png)
+
+## 🎬 Drama Video (v2.6)
+
+Ask *"make a drama video: ..."* (or paste a script with `Style:`, `Characters:` and `Scene 1`, `Scene 2` … lines). The Drama Video agent renders one short clip per scene with the official open video model that fits your PC, keeps the style and character descriptions identical in every scene for consistency, adds a local Piper voiceover from the dialogue lines, subtitles (soft track or burned in) and a small, toggleable **JUJUMAN** watermark, and stitches everything into one MP4 with ffmpeg. Settings → **Drama Video** shows the table below calculated for *your* PC, lets you pick mode (auto / local / storyboard / cloud API) and model, and has a **Download** button for every tier. CLI: `aio-hub video tiers`, `aio-hub video install 16gb`, `aio-hub video make script.txt [--dry-run]`. Installers: `-VideoTier 16gb` / `--video-tier 16gb`, add-on name `video`.
+
+| RAM tier | Best official model(s) | Download | Memory plan (calculated) | Typical machine → expected speed |
+|---|---|---|---|---|
+| **8 GB** | Storyboard motion (SD-Turbo stills + camera moves) · LTX-Video 2B downloadable but swaps · cloud API | 2.1 GB (LTX: 25.4 GB) | Every official text encoder alone needs ~9–11 GB RAM, so no true video model fits | CPU laptop: ~1.5 min per 3 s scene (stills with motion, not real motion). Real video: cloud API |
+| **16 GB** ← *HP Pavilion, GTX 1050 4 GB* | **LTX-Video 2B (v0.9.5)** · Wan 2.1 T2V 1.3B (if ≥ 8 GB VRAM) · storyboard | 25.4 GB (Wan 1.3B: 17.6 GB) | T5 encoder on CPU (8.9 GB bf16) then freed; 2B transformer fp32 (7.1 GB, Pascal has no fast fp16) streamed layer by layer to the 4 GB GPU; RAM peak ~11.9 GB | **GTX 1050 4 GB: ~10–15 min per 2 s clip at 512×320** (Wan 1.3B at 480×272: ~45 min). Storyboard: ~25 s per scene |
+| **24 GB** | **Wan 2.2 TI2V-5B** · Wan 2.1 1.3B · LTX-Video 2B | 34.2 GB | 5B bf16 = 9.3 GB → model offload on 8–12 GB GPUs, full GPU from 16 GB | RTX 3060 12 GB: ~30 min per 5 s clip at 832×480; LTX 2B ~4 min per 4 s clip at 768×512 |
+| **32 GB** | **Wan 2.2 TI2V-5B (720p)** · Wan 2.1 T2V 14B · Wan 1.3B · LTX 2B | 34.2 GB (14B: 69 GB) | 14B bf16 = 26.1 GB, fp8 weight storage = 13 GB (from the official weights; no official Q4/GGUF exists) | RTX 4070 12 GB: ~50 min per 5 s 720p clip; Wan 1.3B ~14 min; LTX ~2.5 min |
+| **48 GB+** (above 32) | **Wan 2.1 T2V 14B** · Wan 2.2 T2V A14B (64 GB+, 24 GB VRAM) · Wan 2.2 5B | 69 GB (A14B: 126 GB) | 14B in fp8 storage on a 24 GB GPU; A14B MoE 27B total / 14B active | RTX 4090 24 GB: 14B ~40 min, Wan 2.2 5B ~15 min per 5 s 720p clip |
+| **Cloud (any PC)** | **MiniMax H3 API** (Lite / Highspeed / H3) | none | runs on MiniMax servers; paid; their moderation applies | ~minutes per 4–15 s clip, up to 2K |
+
+Speeds are estimates from the model sizes (FLOPs per step, offload traffic, VAE decode) — real numbers vary ±50 % with drivers, cooling and resolution.
+**"MiniMax H3" is real** (released Nov 2026, open weights) but it is a 33B model meant for several datacentre GPUs, and its open-weight licence currently covers only the US, EU, UK and South Korea — so it is **not** offered as a local download (also not for 24 GB machines, as the chart suggested); it is available through its official global API instead. Every tier can be downloaded on any PC (Settings → Drama Video, or `aio-hub video install 8gb|16gb|24gb|32gb|48gb+`); auto-detection only picks the default.
+
+The content screen (minors, explicit content, deepfakes of real people, fraud …) runs on the whole script and on every scene, and there is no option to turn it off or to load a modified model.
+
 ## Tested
 
-`cd hub && python3 -m unittest discover -s tests -p "test_*.py"` → **180 tests, all passing** (incl. 5 Playwright tests of the phone page in a real headless Chromium, which skip themselves when Chromium is missing) (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
+`cd hub && python3 -m unittest discover -s tests -p "test_*.py"` → **219 tests, all passing** (v2.6 adds 13 Drama Video tests: tier maths, script parsing, official-repo lock, guardrails, routing, and the full ffmpeg pipeline with a stub generator) (incl. 5 Playwright tests of the phone page in a real headless Chromium, which skip themselves when Chromium is missing) (routing per agent, guardrails, light/deep, docs, forex maths, broker adapters against fakes,
 live-gate and every hard limit, kill switch, Full PC access refusals, memory secret refusal, skills, team planner/chain/reviewer, tiers and model switching, watch controls,
 wake matching, scheduler parsing/firing/safety, phone pairing/LAN rules/restrictions, translator, screen helper, download pause/resume/cancel against a fake registry). Live runs on the 16 GB CPU box are listed in the release notes. **v2.3 final pass (all run for real on the box):** every launcher tab and Settings in headless Chromium with zero JS console errors or failed API calls; all 15 agents asked once through the CLI (screen is OFF by design); a fresh `curl | bash` install from GitHub; PSScriptAnalyzer + `install.ps1 -DryRun`; the phone pages over the real HTTPS server with a PIN-paired Full-control phone. **Untested here (v2.3):** a real phone and its microphone/speaker (echo, barge-in thresholds), Web Push against a real push service, the PWA install and service worker on a trusted HTTPS address (it cannot register on the self-signed LAN certificate), real Tailscale / Cloudflare tunnels, a real Windows PC, MetaTrader 5/OANDA. **Live trading was never executed in any test.** **Untested here (v2.2):** a real phone scanning the QR and its microphone over the self-signed certificate; Windows paths for screenshots, OS notifications, speaker playback and the firewall prompt; macOS/Wayland capture; real speaker output and OS notifications (the test box has none); Qwen2.5-VL screen reading; 14B/32B and API-model translation quality; the Arabic voice; downloads on a slow or flaky connection. **Untested here (v2.1):** MetaTrader 5 on a real terminal, OANDA with real credentials,
 Vosk and openWakeWord, the desktop preview, Windows installer paths and the headed browser window, GPU paths, and Qwen2.5-VL 7B / the 14B-70B tiers.

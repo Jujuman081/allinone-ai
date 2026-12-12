@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Self-contained install of AIO Hub (4 engines) into ONE folder - a USB drive or any directory.
 # Runtime (Ollama, optional Node+OpenClaw), models, memory, skills and chat history all stay inside it.
-# Usage: portable-install.sh --dir /media/USB [--model auto|1.7b|4b|8b|14b|32b|70b] [--addons auto|none|coding,documents,vision,voice,image,browser,forex,light] [--vision auto|light|mid|full] [--reasoning auto|same|none|TAG]
+# Usage: portable-install.sh --dir /media/USB [--model auto|1.7b|4b|8b|14b|32b|70b] [--addons auto|none|coding,documents,vision,voice,image,browser,forex,light,video] [--video-tier auto|8gb|16gb|24gb|32gb|48gb+] [--vision auto|light|mid|full] [--reasoning auto|same|none|TAG]
 #          [--profile hybrid|local|api] [--no-openclaw] [--no-models] [--import-models OLLAMA_STORE] [--system-ollama]
 set -euo pipefail
 REPO_URL="${AIO_REPO_URL:-https://github.com/Jujuman081/allinone-ai}"; BRANCH="${AIO_BRANCH:-main}"
@@ -10,7 +10,7 @@ ADDONS=auto; VISION=auto; ROOT=""; MODEL=auto; REASONING=auto; PROFILE=hybrid; O
 while [ $# -gt 0 ]; do case "$1" in
   --dir|--portable) ROOT="$2"; shift;; --model) MODEL="$2"; shift;; --reasoning) REASONING="$2"; shift;;
   --profile|--mode) PROFILE="$2"; shift;; --no-openclaw) OPENCLAW=0;; --no-models) MODELS=0;;
-  --addons) ADDONS="$2"; shift;; --vision) VISION="$2"; shift;; --import-models) IMPORT="$2"; shift;; --system-ollama) SYSOLL=1;;
+  --addons) ADDONS="$2"; shift;; --vision) VISION="$2"; shift;; --video-tier) export AIO_VIDEO_TIER="$2"; shift;; --import-models) IMPORT="$2"; shift;; --system-ollama) SYSOLL=1;;
   -h|--help) sed -n '2,6p' "$0"; exit 0;; *) echo "unknown flag $1"; exit 2;; esac; shift; done
 [ -n "$ROOT" ] || { echo "need --dir"; exit 2; }
 brand() {

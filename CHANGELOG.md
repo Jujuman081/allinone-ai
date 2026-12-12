@@ -1,5 +1,12 @@
 # Changelog — built by JUJUMAN
 
+## v2.6.0
+- **Drama Video agent is back**: script or idea → scene-by-scene clips → one MP4 (ffmpeg), with style/character consistency, Piper voiceover, subtitles and a toggleable JUJUMAN watermark. Routed automatically ("make a drama video …"), OpenClaw hand-off skill `aio-video`, launcher Settings → Drama Video, CLI `aio-hub video`, add-on `video`.
+- **Hardware tiers 8 / 16 / 24 / 32 / 48+ GB**, each downloadable on any PC (auto-detection only picks the default): storyboard motion, LTX-Video 2B, Wan 2.1 1.3B / 14B, Wan 2.2 TI2V-5B / T2V-A14B — official upstream repos only. Memory planner (text encoder on CPU then freed; gpu / fp8 storage / model offload / sequential offload / CPU; fp32 on Pascal GPUs) with honest per-clip time estimates.
+- **Cloud mode**: official MiniMax H3 API (H3 open weights are 33B multi-GPU and region-licensed, so they are never downloaded).
+- **Animated launcher**: JUJUMAN splash, particle + aurora background, glass panels, state-aware hero orb (idle/listening/thinking/speaking), panel transitions, ripples, hover lifts, progress shimmer, video playback in chat. Lightweight CSS/vanilla JS; honours reduced motion.
+- Guardrails unchanged and applied to every scene; no option to disable content filtering; no non-official or safety-removed models. Tests: `hub/tests/test_v26.py` (stub generator, real ffmpeg).
+
 ## v2.5.0
 - **Model installer**: install models from chat (`install qwen2.5-coder:14b`, `install model <Hugging Face GGUF URL>`) or in **Settings → Models · installer**, which has a **custom paste field** for any Ollama tag or Hugging Face GGUF URL / repo, a **recommended list** in tiers 4B/8B/14B/32B/70B with RAM/VRAM detection (32 GB machines see 32B as available/recommended), and an **installed models** table with assign-to-engine and remove. Chat also supports `list models`, `recommended models`, `assign <model> to <engine>`, `remove model <name>`.
 - **Always-on screen for safety-removed builds**: tag, repo, URL, Ollama manifest/system prompt/template, Hugging Face model-card metadata and GGUF header are checked before download; abliterated / ablated / uncensored / jailbroken / no-guardrails / safety-removed builds and the uncensored Dolphin family are refused on every path (chat, paste field, Downloads tab, pull endpoint, download worker, engine model assignment). Not disableable from the app. Standard models are unaffected.

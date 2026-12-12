@@ -1,9 +1,9 @@
 ---
 name: video-maker
-description: Make a simple explainer/drama video from a script - storyboard images, local narration, ffmpeg assembly.
+description: Make a drama/explainer video from a script - real text-to-video clips through the AIO Hub Drama Video agent, or a storyboard slideshow.
 ---
-This machine has no text-to-video model; build videos from parts:
-1. Write the script (skill `script-writing`) and split into scenes of 1-2 sentences.
-2. Create images per scene (user-supplied, or via any image tool the owner has configured); put them in ~/allinone-output/video/NAME/.
-3. Assemble: `aio-video ~/allinone-output/video/NAME.mp4 --voice "full narration text" img1.png img2.png ...` (local Piper voice + ffmpeg slideshow).
-4. Report the output path and duration.
+1. Write the script (skill script-writing). Optional header lines: "Style: ...", "Characters:" with "- Name: look", then "Scene 1", "Scene 2" ... with one line of action and "Name: dialogue" lines.
+2. Real video: aio-hub video make script.txt (or ask the hub "make a drama video: ..."). It picks the official model for this PC's tier
+   (aio-hub video tiers shows the table), renders one clip per scene, adds Piper voiceover, subtitles and the JUJUMAN watermark, and stitches them with ffmpeg.
+3. No video model installed: aio-video OUT.mp4 --voice "narration" img1.png img2.png ... (ffmpeg slideshow).
+4. Report the output path and duration. Only official, safety-intact models are used.

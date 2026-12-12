@@ -8,6 +8,9 @@ from . import __version__, ENGINES, activity, config, detect, downloads, engines
 WEB = os.path.join(config.HUB_DIR, "web")
 _LOCK = threading.Lock()   # one model job at a time keeps an 8B box responsive
 FULL_PHRASE = "ENABLE FULL PC ACCESS"
+VIDEO_KEYS = ("mode", "model", "watermark", "voiceover", "subtitles", "burn_subtitles", "max_scenes", "offload", "expand", "enabled")
+VIDEO_CHOICES = {"mode": ("auto", "local", "storyboard", "api"), "offload": ("auto", "gpu", "model-offload", "sequential-offload", "cpu"),
+                 "model": ("auto", "storyboard", "ltx-2b", "wan21-1.3b", "wan22-5b", "wan21-14b", "wan22-a14b")}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9._\-]{1,120}$")
 
 
@@ -157,13 +160,15 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {**docs.listing(), "watch": docwatch.status()})
         if path.startswith("/api/output/"):
             _, _, _, kind, name = path.split("/", 4) if path.count("/") == 4 else (None,) * 5
-            if kind not in ("images", "audio") or not name or not SAFE_NAME.match(name):
+            if kind not in ("images", "audio", "videos") or not name or not SAFE_NAME.match(name):
                 return self._send(400, {"error": "bad file"})
             fp = os.path.join(config.root(), "data", "outputs", kind, name)
             if not os.path.isfile(fp):
                 return self._send(404, {"error": "not found"})
             with open(fp, "rb") as f:
-                return self._send(200, f.read(), ("image/jpeg" if name.endswith(".jpg") else "image/png") if kind == "images" else "audio/wav")
+                ct = {"images": "image/jpeg" if name.endswith(".jpg") else "image/png", "audio": "audio/wav",
+                      "videos": "text/plain; charset=utf-8" if name.endswith(".srt") else "video/mp4"}[kind]
+                return self._send(200, f.read(), ct)
         if path == "/api/watch/stream":
             return self._watch_stream(int(q.get("since", ["-1"])[0]))
         if path == "/api/watch/runs":
@@ -199,6 +204,12 @@ class H(BaseHTTPRequestHandler):
             from . import doctor
             chk = doctor.run(config.load_config())
             return self._send(200, {"checks": chk, **doctor.summary(chk)})
+        if path == "/api/video":
+            from . import videogen
+            cfg = config.load_config()
+            vc = cfg["engines"]["video"]
+            return self._send(200, {**videogen.table(), "settings": {k: vc.get(k) for k in VIDEO_KEYS}, "installed": videogen.installed(cfg),
+                                    "enabled": bool(vc.get("enabled")), "api_key_set": bool(videogen.video_api_settings()["key"])})
         if path == "/api/addons":
             from . import addons
             cfg = config.load_config()
@@ -398,6 +409,26 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True, "name": name})
         if path == "/api/skills/delete":
             return self._send(200, {"ok": skillgen.delete(b.get("name", ""))})
+        if path == "/api/video":
+            from . import addons, videogen
+            cfg = config.load_config()
+            vc = cfg["engines"]["video"]
+            if b.get("action") == "set":
+                for k, v in (b.get("settings") or {}).items():
+                    if k in VIDEO_KEYS and (k not in ("mode", "model", "offload") or v in VIDEO_CHOICES[k]):
+                        vc[k] = v
+                config.save_config(cfg)
+                return self._send(200, {"ok": True, "settings": {k: vc.get(k) for k in VIDEO_KEYS}})
+            if b.get("action") == "download":
+                t, mid = b.get("tier"), b.get("model")
+                if t in videogen.TIERS:
+                    mid = videogen.TIERS[t]["primary"]
+                if mid not in videogen.MODELS:
+                    return self._send(400, {"error": "unknown tier or model"})
+                vc["download"] = sorted(set(vc.get("download") or []) | {mid})
+                config.save_config(cfg)
+                return self._send(200, downloads.install_addons(["video"], videogen.MODELS[mid]["dl_gb"]))
+            return self._send(400, {"error": "unknown action"})
         if path == "/api/downloads":
             act = b.get("action")
             if act == "model":

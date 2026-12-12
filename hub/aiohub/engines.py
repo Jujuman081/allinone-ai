@@ -525,6 +525,26 @@ def run_voice(cfg, task, session, skill=None, req=None):
             "audio_out": name}
 
 
+# ------------------------------------------------------------------ drama video (v2.6)
+def run_video(cfg, task, session, skill=None, req=None):
+    from . import videogen
+    prog = (req or {}).get("progress")
+    try:
+        v = videogen.make(cfg, task, progress=prog)
+    except ValueError as e:
+        return {"text": str(e), "via": "guard", "model": "-"}
+    except Exception as e:
+        return {"text": "Drama Video could not run: " + config.redact(str(e))[:400], "via": "-", "model": "-"}
+    how = {"local": "local model " + videogen.MODELS.get(v["model"], {}).get("label", v["model"]), "storyboard": "storyboard motion (SD-Turbo stills)",
+           "api": "cloud API " + str(v["model"]), "stub": "test generator"}[v["route"]]
+    txt = f"Here is your drama video: {v['scenes']} scenes, {v['duration']} s, made with {how} in {v['seconds']} s."
+    if v.get("srt"):
+        txt += f" Subtitles: {v['srt']}."
+    if v["notes"]:
+        txt += " (" + "; ".join(v["notes"]) + ")"
+    return {"text": txt, "via": "api" if v["route"] == "api" else "local", "model": str(v["model"]), "videos_out": [v["file"]], "notes": v["notes"]}
+
+
 # ------------------------------------------------------------------ image maker
 def run_image(cfg, task, session, skill=None, req=None):
     from . import imagegen
@@ -1075,10 +1095,10 @@ def run_screen(cfg, task, session, skill=None, req=None):
 
 
 RUNNERS = {"brain": run_brain, "research": run_research, "tools": run_tools, "reasoning": run_reasoning, "coding": run_coding,
-           "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "forex": run_forex, "browser": run_browser,
+           "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "video": run_video, "forex": run_forex, "browser": run_browser,
            "team": run_team, "translator": run_translator, "scheduler": run_scheduler, "screen": run_screen}
 ADDON_HELP = {"coding": "Qwen2.5-Coder 7B (4.7 GB)", "documents": "nomic-embed-text (0.3 GB)", "vision": "moondream or Qwen2.5-VL",
-              "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.7 GB download)", "translator": "no download", "scheduler": "no download",
+              "voice": "faster-whisper + Piper (~0.5 GB)", "image": "SD-Turbo via stable-diffusion.cpp (~2 GB)", "video": "official LTX-Video / Wan model for your tier (Settings -> Drama Video)", "forex": "no download", "team": "no download", "browser": "Playwright + Chromium (~0.7 GB download)", "translator": "no download", "scheduler": "no download",
               "screen": "turn on in Settings (needs the Vision add-on)"}
 
 

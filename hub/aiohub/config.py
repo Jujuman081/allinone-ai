@@ -80,6 +80,9 @@ DEFAULTS = {
                                "session_utc": [7, 20], "breakeven_at_r": 1.0, "llm_veto": False,
                                "min_backtest_trades": 15, "min_demo_trades": 5, "tick_seconds": 60,
                                "mt5_symbol_suffix": ""}},
+        # Drama Video (v2.6): official open video models only (LTX-Video / Wan), tier picked from RAM/VRAM; mode auto|local|storyboard|api
+        "video":     {"enabled": False, "mode": "auto", "model": "auto", "installed": [], "download": [], "watermark": True,
+                      "voiceover": True, "subtitles": True, "burn_subtitles": False, "max_scenes": 6, "seed": 1234, "offload": "auto", "expand": True},
         "image":     {"enabled": False, "model": "sd_turbo-f16-q8_0.gguf", "steps": 4, "cfg": 1.0, "width": 512,
                       "height": 512, "backend": "auto", "api_model": ""},
     },
