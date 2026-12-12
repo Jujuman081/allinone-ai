@@ -1,5 +1,8 @@
 # Changelog — built by JUJUMAN
 
+## v2.6.1
+- **Fix (storyboard mode)**: each still's camera move was a fixed 3 s and the last frame was then frozen for the rest of the narration, so a long narrated scene (15-20 s) sat on a frozen image. The voiceover is now generated first and every storyboard clip lasts as long as its narration, with one slow push-in spread over the whole clip. Verified end to end on a CPU-only 8-CPU/16 GB box: 10-scene war-drama script, SD-Turbo stills, Piper voiceover, burned subtitles, JUJUMAN watermark -> 2:35 MP4 in about 9 minutes.
+
 ## v2.6.0
 - **Drama Video agent is back**: script or idea → scene-by-scene clips → one MP4 (ffmpeg), with style/character consistency, Piper voiceover, subtitles and a toggleable JUJUMAN watermark. Routed automatically ("make a drama video …"), OpenClaw hand-off skill `aio-video`, launcher Settings → Drama Video, CLI `aio-hub video`, add-on `video`.
 - **Hardware tiers 8 / 16 / 24 / 32 / 48+ GB**, each downloadable on any PC (auto-detection only picks the default): storyboard motion, LTX-Video 2B, Wan 2.1 1.3B / 14B, Wan 2.2 TI2V-5B / T2V-A14B — official upstream repos only. Memory planner (text encoder on CPU then freed; gpu / fp8 storage / model offload / sequential offload / CPU; fp32 on Pascal GPUs) with honest per-clip time estimates.

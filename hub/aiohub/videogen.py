@@ -257,7 +257,8 @@ def storyboard_clip(cfg, prompt, out, w, h, seconds, seed):
     from . import imagegen
     g = imagegen.generate(cfg, prompt, seed=seed)
     fr = int(seconds * 24)
-    _ff(["-loop", "1", "-i", g["path"], "-vf", f"scale={w * 2}:-2,zoompan=z='min(zoom+0.0012,1.18)':x='iw/2-(iw/zoom/2)':"
+    zs = round(0.18 / max(fr, 1), 6)          # one slow push-in spread over the whole clip (so long narrated scenes never freeze)
+    _ff(["-loop", "1", "-i", g["path"], "-vf", f"scale={w * 2}:-2,zoompan=z='min(zoom+{zs},1.18)':x='iw/2-(iw/zoom/2)':"
          f"y='ih/2-(ih/zoom/2)':d={fr}:s={w}x{h}:fps=24,format=yuv420p", "-frames:v", str(fr), out])
     return out
 
@@ -478,6 +479,9 @@ def make(cfg, task, progress=None, g=None):
     secs = max(2.0, (pre["frames"] - 1) / 24)
     clips = [os.path.join(work, "c%03d.mp4" % i) for i in range(len(prompts))]
     t0, notes = time.time(), []
+    narr = None
+    if route == "storyboard" and vc.get("voiceover", True):
+        narr = _voice(cfg, story, work, notes)         # voice first: each still's camera move lasts as long as its narration
     if route == "local":
         local_clips(cfg, mid, prompts, clips, pre, seed, progress)
     else:
@@ -487,11 +491,13 @@ def make(cfg, task, progress=None, g=None):
             if route == "stub":
                 stub_clip(p, o, pre["w"], pre["h"], secs, i)
             elif route == "storyboard":
-                storyboard_clip(cfg, p, o, pre["w"], pre["h"], secs, seed)
+                a = narr[i] if narr else None
+                storyboard_clip(cfg, p, o, pre["w"], pre["h"], max(secs, _dur(a) + 0.4 if a else 0), seed)
             else:
                 api_clip(p, o, secs)
     subs = [" ".join(f"{s}: {t}" for s, t in sc["lines"]) or None for sc in story["scenes"]]
-    narr = _voice(cfg, story, work, notes) if vc.get("voiceover", True) else None
+    if narr is None and vc.get("voiceover", True):
+        narr = _voice(cfg, story, work, notes)
     out = os.path.join(out_dir(), stamp + ".mp4")
     srt = assemble(clips, out, pre["w"] // 2 * 2, pre["h"] // 2 * 2, narr, subs if vc.get("subtitles", True) else None,
                    watermark=vc.get("watermark", True), burn_subs=vc.get("burn_subtitles", False))
