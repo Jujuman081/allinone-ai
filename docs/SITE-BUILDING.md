@@ -28,3 +28,10 @@ Use five small files, spell out the function names, and tell the model which fil
 ## Honest limits
 A 7B model on CPU needs a very specific prompt and sometimes makes small mistakes (e.g. repeating a variable, wrong file). The syntax check
 catches the broken ones; visual/behaviour bugs still need a human look or a Playwright check.
+
+## Test result (v2.9.1, 2026-12-13): e-commerce shop built by Qwen2.5-Coder 7B on 8 CPUs, no GPU
+- Build from one prompt (docs/prompts/ecommerce-site.txt, tools engine): 5 files written, all JS passes `node --check`, 12.8 minutes. A Playwright run over it (nav links, product list, detail, cart, checkout, mobile, keyboard, console) passed **8 of 12** checks.
+- Bugs in the AI's output: the router built function names with `eval` from the lowercased URL hash (cart/checkout/products pages broke), product pictures were emoji used as `<img src>` (404s), product cards had no detail links.
+- A second, more detailed "fix" prompt split the pages into views-shop.js / views-cart.js / app.js. The views were correct, but the model then wrote a router that rendered every page at once. With only that router replaced by hand, **20 of 25** checks passed (nav, 8 products with detail links, add to cart and badge, checkout validation, TEST payment, success page, cart cleared, mobile, keyboard). Still failing: the cart page threw `toFixed` of undefined, so +/-/Remove and the cart total could not be checked.
+- Conclusion: a 7B model on CPU gets the structure and most of the code right but needs a human (or a bigger model) for the glue code. Use the prompt, review in Watch, and ask for one targeted fix per file.
+- Also seen: the 7B model sometimes misuses `append_file` (re-appending an old version after a stub). Tell it "never use append_file" when you ask for a full rewrite.
