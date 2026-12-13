@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.6: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
+# AIO Hub v2.9.1: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
 
 </div>
 
@@ -285,6 +285,12 @@ Dark gradient UI in plain HTML/CSS/JS (no frameworks, light enough for a GTX 105
 with a glow and caret, a Light/Deep thinking shimmer, engine cards that pulse while working, animated hand-off lines, a voice orb that follows your mic and the
 speech audio, animated forex charts with ticking prices (green/red flashes). **Settings → Reduce animations** (and the OS "reduce motion" setting) turns it all down.
 Screenshots: [`docs/screenshots/`](docs/screenshots).
+
+## 🛒 Building websites with the Tools agent (v2.9.1)
+Pick **tools** in the engine pills, open **👁 Watch**, and ask for a site; the agent writes each file into the sandbox workspace folder and checks it. v2.9.1 fixes
+large files being returned as text instead of written (cut-off replies are recovered and continued with `append_file`), adds a syntax check after every write, and shows
+a code preview in Watch. A ready prompt for a minimal e-commerce site is in [docs/prompts/ecommerce-site.txt](docs/prompts/ecommerce-site.txt); settings and limits are in [docs/SITE-BUILDING.md](docs/SITE-BUILDING.md).
+Honest note: tested with a 7B model on CPU only; expect ~12-15 minutes for 5 files and occasional small mistakes.
 
 ## ✂ Editor (v2.7)
 

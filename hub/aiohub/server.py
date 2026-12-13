@@ -85,6 +85,12 @@ def pulls_view():
             for j in downloads.snapshot()["jobs"] if j["kind"] == "model"}
 
 
+FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1">'
+               '<stop offset="0" stop-color="#8a6bff"/><stop offset="1" stop-color="#34d3b0"/></linearGradient></defs>'
+               '<rect width="64" height="64" rx="14" fill="#0b0d13"/><circle cx="32" cy="32" r="16" fill="none" stroke="url(#g)" stroke-width="6"/>'
+               '<circle cx="32" cy="32" r="5" fill="#34d3b0"/></svg>')
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "AIOHub/" + __version__
 
@@ -132,6 +138,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, page.encode(), "text/html; charset=utf-8")
         if path == "/health":
             return self._send(200, {"ok": True, "version": __version__})
+        if path == "/favicon.ico":                                  # public: browsers ask for it without the token
+            return self._send(200, FAVICON_SVG.encode(), "image/svg+xml")
         if not self._auth():
             return self._send(401, {"error": "token required"})
         try:

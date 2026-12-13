@@ -181,6 +181,8 @@ class ApiTests(Base):
 
     def setUp(self):
         from aiohub import models, downloads
+        for k in ("OLLAMA_MODELS", "OLLAMA_HOST"):            # a real portable install exports these; the tests use their own temp store
+            os.environ.pop(k, None)
         self.m = models
         self.p = mock.patch.object(models, "fetch_metadata", return_value="")
         self.p.start()

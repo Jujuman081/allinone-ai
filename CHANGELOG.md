@@ -1,5 +1,13 @@
 # Changelog — built by JUJUMAN
 
+## v2.9.1
+- **Fix: a large write_file was returned as plain text instead of being executed.** When a model's JSON tool call was cut off by the token limit, had raw newlines, or was wrapped in prose/fences, `json.loads` failed and the whole call came back as the "answer", so the file was never written. The Tools agent now recovers the path and content by hand, saves what it has, and asks the model to continue with the new `append_file` tool. `engines.tools.max_tokens` is configurable (was fixed at 1200).
+- **Syntax check after every file write** (JS via node, JSON, Python): the model sees "SYNTAX ERROR in app.js: ..." and is told to rewrite that file. Double-escaped files (one line full of literal backslash-n) are decoded automatically.
+- **Watch panel**: file writes show a code preview.
+- **Launcher fixes**: the "👁 Watch" button could ignore the first click while the splash overlay was still up (the splash now never blocks clicks and gives up waiting for the status call after 5 s); `/favicon.ico` no longer returns 401 (public icon, no token needed).
+- Test fix: test_v25 no longer depends on the OLLAMA_MODELS of the machine running it. New tests: hub/tests/test_v291.py (14). Full suite: 292 passing.
+- Docs: docs/SITE-BUILDING.md and docs/prompts/ecommerce-site.txt. E-commerce test: a local Qwen2.5-Coder 7B (CPU only) was asked to build a 5-file shop; the failures found while testing (cut-off file, repeated variable, double escaping) are what the fixes above address.
+
 ## v2.9.0
 - **Eight new agents**: Data Analyst (CSV/XLSX/JSON → stats, group totals, SVG charts, insights), Crypto Watcher (read-only prices in USD/₦, RSI/trend, holdings tracker), Budget & Expenses (plain-English ledger in naira, budgets, report + chart, CSV export), Content Planner (post drafts and calendars, length checks, misleading-finance-claim lint; drafts only), Email Assistant add-on (read-only IMAP summary/search, phishing flags, reply drafts; sending needs Approve), Meeting Notes add-on (recording/transcript → summary, decisions, action items), Scan & OCR add-on (RapidOCR / tesseract / vision model; receipts → Budget), Music & Sound add-on (official MusicGen small/medium by RAM tier, built-in synth fallback).
 - Wired into the router (images with "extract the text" go to Scan), team planner stages and reviewer (hand-offs visible in Watch), approval cards, the phone and scheduler allow-lists (read-only agents only), installer add-ons with sizes (auto-picks Email + Meeting everywhere, Scan from 12 GB), OpenClaw skills "aio-data" … "aio-music", CLI "aio-hub agents" and "aio-hub email setup", and a new animated **Agents** tab. Chat now shows downloadable files ("files_out") and serves SVG charts.

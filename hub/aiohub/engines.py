@@ -231,6 +231,43 @@ def _run(cmd, shell, timeout=60, cwd=None):
     return config.redact(f"exit={p.returncode}\n{out}")
 
 
+def _unescape_if_double_escaped(content):
+    """Small models often JSON-escape twice, so a whole file arrives as ONE line full of literal \n sequences. A real source file has real
+    newlines; if there are none but several literal \n, decode them (and \t, \", \\)."""
+    if isinstance(content, str) and "\n" not in content and content.count("\\n") >= 2:
+        return re.sub(r"\\([nt\"\\])", lambda m: {"n": "\n", "t": "\t", '"': '"', "\\": "\\"}[m.group(1)], content)
+    return content
+
+
+def _read_text(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def _syntax_note(path):
+    """After a file is written, check it (JS with node, JSON, Python) and return a short note the model sees, so a mistake is fixed in the
+    right file instead of being guessed at. Empty string when the file is fine or the type is not checked."""
+    try:
+        ext = os.path.splitext(path)[1].lower()
+        if ext in (".js", ".mjs", ".cjs") and shutil.which("node"):
+            r = subprocess.run(["node", "--check", path], capture_output=True, text=True, timeout=20)
+            if r.returncode:
+                err = [l for l in (r.stderr or "").splitlines() if l.strip()]
+                head = " | ".join(err[:1] + [l for l in err if "Error" in l][:1] + err[2:4])[:400]
+                return f"\nSYNTAX ERROR in {os.path.basename(path)}: {head}\nFix THIS file now: rewrite it completely with write_file (do not append to another file)."
+        elif ext == ".json":
+            json.loads(_read_text(path))
+        elif ext == ".py":
+            compile(_read_text(path), path, "exec")
+    except subprocess.TimeoutExpired:
+        return ""
+    except (SyntaxError, ValueError) as e:
+        return f"\nSYNTAX ERROR in {os.path.basename(path)}: {str(e)[:300]}\nFix THIS file now: rewrite it completely with write_file."
+    except Exception:
+        return ""
+    return ""
+
+
 def tool_call(name, args, allow_shell=True, full=False, approved=False):
     """Run one tool. Sandbox mode: paths limited to the workspace, DENY list. Full PC access: anywhere, but destructive or
     system-changing actions raise NeedsConfirm unless `approved`; ALWAYS_REFUSE patterns and protected credential files never run."""
@@ -258,11 +295,21 @@ def tool_call(name, args, allow_shell=True, full=False, approved=False):
         if name == "write_file":
             p = _safe_path(args["path"], full, write=not approved)
             os.makedirs(os.path.dirname(p), exist_ok=True)
+            args["content"] = _unescape_if_double_escaped(args.get("content", ""))
             with open(p, "w", encoding="utf-8") as f:
                 f.write(args.get("content", ""))
-            activity.emit("file", op="write", path=p, chars=len(args.get("content", "")))
+            activity.emit("file", op="write", path=p, chars=len(args.get("content", "")), preview=activity.trim(args.get("content", ""), 1500))
             cmd_log(name, args, "approved" if approved else "ran", full)
-            return f"wrote {len(args.get('content', ''))} chars to {p if full else os.path.relpath(p, workspace())}"
+            return f"wrote {len(args.get('content', ''))} chars to {p if full else os.path.relpath(p, workspace())}" + _syntax_note(p)
+        if name == "append_file":
+            p = _safe_path(args["path"], full, write=not approved)
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            args["content"] = _unescape_if_double_escaped(args.get("content", ""))
+            with open(p, "a", encoding="utf-8") as f:
+                f.write(args.get("content", ""))
+            activity.emit("file", op="append", path=p, chars=len(args.get("content", "")), preview=activity.trim(args.get("content", ""), 1500))
+            cmd_log(name, args, "approved" if approved else "ran", full)
+            return f"appended {len(args.get('content', ''))} chars to {p if full else os.path.relpath(p, workspace())}" + _syntax_note(p)
         if name in ("run_shell", "run_python"):
             if not allow_shell:
                 return "error: shell/code execution is disabled in config (engines.tools.allow_shell)"
@@ -325,11 +372,12 @@ Reply with EXACTLY ONE JSON object and nothing else:
 {"tool": "list_dir", "args": {"path": "."}}
 {"tool": "read_file", "args": {"path": "notes.txt"}}
 {"tool": "write_file", "args": {"path": "hello.py", "content": "print('hi')"}}
+{"tool": "append_file", "args": {"path": "big.js", "content": "more code to add to the end of the file"}}
 {"tool": "run_shell", "args": {"command": "%s"}}
 {"tool": "run_python", "args": {"code": "print(2**10)"}}
 {"final": "your answer to the user"}
 {"handoff": "research|reasoning|brain|coding", "task": "..."}
-After each tool you get its output. Use as few steps as possible, then give "final". Never run destructive
+After each tool you get its output. Use as few steps as possible, then give "final". Write a file in one write_file; if it would be longer than about 150 lines, write the first part with write_file and the rest with append_file. Never run destructive
 commands, never exfiltrate data, never touch credentials."""
 
 
@@ -362,6 +410,52 @@ def _parse_json(text):
     return None
 
 
+_ESC = {"n": "\n", "t": "\t", "r": "\r", "b": "\b", "f": "\f", "/": "/", "\\": "\\", '"': '"'}
+_REC_HEAD = re.compile(r'"tool"\s*:\s*"(write_file|append_file)"')
+
+
+def recover_write(text):
+    """A model that writes a long file often returns JSON that is cut off (token limit), has raw newlines or bad escapes, or is
+    wrapped in prose/fences, so json.loads fails and the call used to come back as plain text. Pull path and content out by hand.
+    Returns (tool, path, content, complete) or None. complete=False means the reply ended before the closing quote."""
+    m = _REC_HEAD.search(text or "")
+    if not m:
+        return None
+    tool, s = m.group(1), text[m.end():]
+    pm = re.search(r'"path"\s*:\s*"((?:[^"\\]|\\.)*)"', s)
+    cm = re.search(r'"content"\s*:\s*"', s)
+    if not pm or not cm:
+        return None
+    i, out, complete = cm.end(), [], False
+    while i < len(s):
+        ch = s[i]
+        if ch == "\\" and i + 1 < len(s):
+            n = s[i + 1]
+            if n == "u" and re.match(r"[0-9a-fA-F]{4}", s[i + 2:i + 6]):
+                cp = int(s[i + 2:i + 6], 16)
+                i += 6
+                if 0xD800 <= cp < 0xDC00 and s[i:i + 2] == "\\u" and re.match(r"[dD][c-fC-F][0-9a-fA-F]{2}", s[i + 2:i + 6]):
+                    cp = 0x10000 + ((cp - 0xD800) << 10) + (int(s[i + 2:i + 6], 16) - 0xDC00)
+                    i += 6
+                out.append(chr(cp))
+                continue
+            out.append(_ESC.get(n, n))
+            i += 2
+            continue
+        if ch == '"':
+            tail = s[i + 1:i + 40].lstrip()
+            if tail[:1] in ("}", ",", "") or tail.startswith("```"):
+                complete = True
+                break
+        out.append(ch)
+        i += 1
+    try:
+        path = json.loads('"' + pm.group(1) + '"')
+    except ValueError:
+        path = pm.group(1)
+    return tool, path, "".join(out), complete
+
+
 def run_tools(cfg, task, session, skill=None, req=None):
     ecfg = cfg["engines"]["tools"]
     full = bool(ecfg.get("full_access", False))
@@ -377,8 +471,26 @@ def run_tools(cfg, task, session, skill=None, req=None):
     for _ in range(int(ecfg.get("max_steps", 6))):
         activity.checkpoint()
         activity.emit("plan", engine="tools", step=len(steps) + 1, text="deciding the next action…")
-        last = llm.complete(cfg, "tools", msgs, max_tokens=1200)
+        last = llm.complete(cfg, "tools", msgs, max_tokens=int(ecfg.get("max_tokens", 1200)))
         obj = _parse_json(last["text"])
+        rec = None if obj else recover_write(last["text"])
+        if rec:                                    # long / cut-off / sloppy write_file: keep what the model wrote, ask for the rest
+            rtool, rpath, rcontent, rdone = rec
+            obj = {"tool": rtool, "args": {"path": rpath, "content": rcontent}}
+            activity.emit("step", engine="tools", step=len(steps) + 1, tool=rtool,
+                          note="recovered from a damaged reply" + ("" if rdone else " (cut off - asking for the rest)"))
+            if not rdone:
+                try:
+                    out = tool_call(rtool, obj["args"], allow_shell=ecfg.get("allow_shell", True), full=full)
+                except NeedsConfirm:
+                    out = "error: needs confirmation"
+                out = out.split("\nSYNTAX ERROR")[0]            # the file is deliberately unfinished: do not nag about syntax yet
+                steps.append({"tool": rtool, "args": {"path": rpath, "content": rcontent[:200]}, "result": out[:300] + " (reply was cut off)"})
+                msgs += [{"role": "assistant", "content": json.dumps(obj)},
+                         {"role": "user", "content": "Your reply hit the length limit, so it was saved up to there (" + out + "). The file ends with:\n"
+                          + rcontent[-300:] + '\n\nContinue the SAME file with {"tool": "append_file", "args": {"path": "' + rpath + '", "content": "..."}} '
+                          "containing only the remaining code, starting exactly where it stopped. When the file is complete, go on to the next step."}]
+                continue
         if obj and "tool" in obj:
             activity.emit("step", engine="tools", step=len(steps) + 1, tool=obj.get("tool"))
         if not obj:
