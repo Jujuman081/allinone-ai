@@ -35,3 +35,10 @@ catches the broken ones; visual/behaviour bugs still need a human look or a Play
 - A second, more detailed "fix" prompt split the pages into views-shop.js / views-cart.js / app.js. The views were correct, but the model then wrote a router that rendered every page at once. With only that router replaced by hand, **20 of 25** checks passed (nav, 8 products with detail links, add to cart and badge, checkout validation, TEST payment, success page, cart cleared, mobile, keyboard). Still failing: the cart page threw `toFixed` of undefined, so +/-/Remove and the cart total could not be checked.
 - Conclusion: a 7B model on CPU gets the structure and most of the code right but needs a human (or a bigger model) for the glue code. Use the prompt, review in Watch, and ask for one targeted fix per file.
 - Also seen: the 7B model sometimes misuses `append_file` (re-appending an old version after a stub). Tell it "never use append_file" when you ask for a full rewrite.
+
+## v2.9.2: automatic self-check
+After the Tools agent finishes a website, AIO Hub now checks it by itself (headless browser: page load, nav routes, product page, add to cart, cart) and, if it finds errors, gives them to the model for one fix round. Watch shows the web_check results.
+
+## Final shop (2026-12-13)
+- Raw AI output: kept unchanged in the workspace folder data/workspace/shop.
+- Final version, labelled "AI-built, router+cart glue fixed by hand": served at http://127.0.0.1:8096/shop-final/ on the test box. Hand fixes: the router in app.js (the AI router rendered every page at once), the cart page in views-cart.js (cart items store only id and qty, but the AI read item.name / item.price, so money(undefined) threw "toFixed of undefined"; Remove only lowered the quantity), plus styling for the card/grid/hero classes. Result: 26 of 26 Playwright checks pass, zero console errors.

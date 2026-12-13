@@ -1,5 +1,11 @@
 # Changelog — built by JUJUMAN
 
+## v2.9.2
+- **Tools agent self-check for web apps**: when the Tools agent finishes and wrote a web app (a folder with index.html), AIO Hub opens it in a headless browser (bundled Chromium, if the browser add-on is installed; otherwise node --check on the JavaScript). It loads the page and every navigation route, opens the first product page, clicks "Add to cart" and opens the cart, and collects JavaScript errors, console errors and failed requests. If it finds problems it gives them back to the model for ONE fix round, then checks again. Results show in Watch as web_check steps. Turn off with engines.tools.web_smoke = false. Nothing leaves the PC (served on 127.0.0.1 only).
+- **Launcher**: old chat entries whose screenshot was pruned (only the newest few are kept) showed a 404 in the browser console; a missing image now returns a small "image no longer stored" placeholder.
+- Tests: hub/tests/test_v292.py and test_v292b.py. Full suite 301 passing (1 skipped: browser check when Chromium is not in the test environment).
+- E-commerce test: the AI-built shop needed hand fixes to the router and the cart page; the final version passes 26 of 26 browser checks. Details in docs/SITE-BUILDING.md.
+
 ## v2.9.1
 - **Fix: a large write_file was returned as plain text instead of being executed.** When a model's JSON tool call was cut off by the token limit, had raw newlines, or was wrapped in prose/fences, `json.loads` failed and the whole call came back as the "answer", so the file was never written. The Tools agent now recovers the path and content by hand, saves what it has, and asks the model to continue with the new `append_file` tool. `engines.tools.max_tokens` is configurable (was fixed at 1200).
 - **Syntax check after every file write** (JS via node, JSON, Python): the model sees "SYNTAX ERROR in app.js: ..." and is told to rewrite that file. Double-escaped files (one line full of literal backslash-n) are decoded automatically.

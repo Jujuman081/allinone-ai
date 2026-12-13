@@ -456,7 +456,7 @@ def recover_write(text):
     return tool, path, "".join(out), complete
 
 
-def run_tools(cfg, task, session, skill=None, req=None):
+def _run_tools_loop(cfg, task, session, skill=None, req=None, written=None):
     ecfg = cfg["engines"]["tools"]
     full = bool(ecfg.get("full_access", False))
     example = "Get-ChildItem" if os.name == "nt" else "ls -la"
@@ -480,6 +480,8 @@ def run_tools(cfg, task, session, skill=None, req=None):
             activity.emit("step", engine="tools", step=len(steps) + 1, tool=rtool,
                           note="recovered from a damaged reply" + ("" if rdone else " (cut off - asking for the rest)"))
             if not rdone:
+                if written is not None:
+                    written.append(rpath)
                 try:
                     out = tool_call(rtool, obj["args"], allow_shell=ecfg.get("allow_shell", True), full=full)
                 except NeedsConfirm:
@@ -503,6 +505,9 @@ def run_tools(cfg, task, session, skill=None, req=None):
             last.update(text=f"HANDOFF {obj['handoff']}: {obj.get('task', task)}", steps=steps)
             return last
         name, args = obj.get("tool"), obj.get("args") or {}
+        if written is not None and name in ("write_file", "append_file") and isinstance(args.get("path"), str):
+            _wp = args["path"].replace(chr(92), "/")
+            written.append(os.path.relpath(_wp, workspace()) if os.path.isabs(_wp) else _wp.lstrip("/").removeprefix("./"))
         try:
             out = tool_call(name, args, allow_shell=ecfg.get("allow_shell", True), full=full)
         except NeedsConfirm as nc:
@@ -1289,6 +1294,49 @@ def _agent(mod):
 
 
 V27 = {"data": "dataagent", "crypto": "crypto", "budget": "budget", "social": "social", "email": "mail", "meeting": "meeting", "scan": "ocr", "music": "music"}
+def run_tools(cfg, task, session, skill=None, req=None):
+    """Tools agent, then (v2.9.2) a self-check of any web app it wrote, with ONE fix round when problems are found."""
+    written = []
+    last = _run_tools_loop(cfg, task, session, skill, req, written)
+    ecfg = cfg["engines"]["tools"]
+    if not written or not ecfg.get("web_smoke", True) or last.get("confirm"):
+        return last
+    try:
+        from . import websmoke
+        if not websmoke.find_apps(workspace(), written):
+            return last
+        activity.emit("plan", engine="tools", text="checking the web app in a headless browser...")
+        problems, notes = websmoke.check(workspace(), written)
+    except Exception:
+        return last
+    steps = last.setdefault("steps", [])
+    steps.append({"tool": "web_check", "args": {}, "result": ("OK: no problems found" if not problems else "; ".join(problems)[:600]) + (" (" + "; ".join(notes) + ")" if notes else "")})
+    activity.emit("tool_result", name="web_check", output=activity.trim(steps[-1]["result"], 800))
+    if not problems:
+        last["web_check"] = "ok"
+        return last
+    last["web_check"] = problems
+    fix_task = ("A self-check of the web app you built found these problems:\n- " + "\n- ".join(problems[:12]) +
+                "\n\nFix them. Read the files first if needed, then rewrite each broken file COMPLETELY with one write_file "
+                "(do not use append_file for a rewrite). Typical causes: the router renders the wrong page or uses eval, "
+                "a cart item stores only {id, qty} while the cart page reads item.name / item.price (look the product up in PRODUCTS by id), "
+                "an emoji used as an <img src>, a missing function. When done reply with a short final summary.")
+    activity.emit("plan", engine="tools", text="fixing the problems the self-check found...")
+    again = []
+    fix = _run_tools_loop(cfg, fix_task, session, None, req, again)
+    steps += fix.get("steps", [])
+    try:
+        problems2, _ = websmoke.check(workspace(), sorted(set(written) | set(again)))
+    except Exception:
+        problems2 = problems
+    steps.append({"tool": "web_check", "args": {}, "result": "after the fix round: " + ("OK: no problems found" if not problems2 else "; ".join(problems2)[:600])})
+    activity.emit("tool_result", name="web_check", output=activity.trim(steps[-1]["result"], 800))
+    last["web_check_after_fix"] = problems2 or "ok"
+    if fix.get("text"):
+        last["text"] = str(last.get("text", "")) + "\n\nSelf-check: " + ("all problems fixed." if not problems2 else "some problems remain: " + "; ".join(problems2)[:400])
+    return last
+
+
 RUNNERS = {"brain": run_brain, "research": run_research, "tools": run_tools, "reasoning": run_reasoning, "coding": run_coding,
            "documents": run_documents, "vision": run_vision, "voice": run_voice, "image": run_image, "video": run_video, "editor": run_editor, "forex": run_forex, "browser": run_browser,
            "team": run_team, "translator": run_translator, "scheduler": run_scheduler, "screen": run_screen}
@@ -1494,3 +1542,4 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                                     "audio_out": result.get("audio_out"), "chain": result.get("chain", []), "run": result.get("run")})
         store.save_session(session)
     return result
+

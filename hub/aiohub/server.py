@@ -91,6 +91,10 @@ FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><def
                '<circle cx="32" cy="32" r="5" fill="#34d3b0"/></svg>')
 
 
+MISSING_IMG_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120"><rect width="320" height="120" rx="10" fill="#1a1e29"/>'
+               '<text x="160" y="66" text-anchor="middle" font-family="sans-serif" font-size="15" fill="#8b93a7">image no longer stored</text></svg>')
+
+
 class H(BaseHTTPRequestHandler):
     server_version = "AIOHub/" + __version__
 
@@ -175,6 +179,8 @@ class H(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "bad file"})
             fp = os.path.join(config.root(), "data", "outputs", kind, name) if kind != "edit-inputs" else os.path.join(config.root(), "data", "edits", "inputs", name)
             if not os.path.isfile(fp):
+                if kind == "images":                               # old screenshots are pruned (only the newest few are kept): show a placeholder, no 404 in the console
+                    return self._send(200, MISSING_IMG_SVG.encode(), "image/svg+xml")
                 return self._send(404, {"error": "not found"})
             with open(fp, "rb") as f:
                 if kind in ("edits", "edit-inputs"):
