@@ -60,13 +60,98 @@ function Invoke-Step {
   if ($DryRun) { $script:Steps++; Out-Msg ("  [dry-run {0,2}] {1}" -f $script:Steps, $What) DarkYellow }
   else { . $Action }
 }
+function Format-Size {
+  param([double]$Bytes)
+  if ($Bytes -ge 1GB) { return ("{0:N2} GB" -f ($Bytes / 1GB)) }
+  if ($Bytes -ge 1MB) { return ("{0:N1} MB" -f ($Bytes / 1MB)) }
+  return ("{0:N0} KB" -f ($Bytes / 1KB))
+}
 function Get-RemoteFile {
+  # Resumable download with a live progress line (downloaded / total, percent, speed, ETA).
+  # Uses an HTTP Range request so a half-finished file continues instead of restarting.
+  # The true size comes from the download response itself (never a HEAD guess), so a
+  # partial file is never mistaken for a complete one.
   param([string]$Url, [string]$Destination)
-  for ($i = 1; $i -le 3; $i++) {
-    try { Start-BitsTransfer -Source $Url -Destination $Destination -ErrorAction Stop; if ((Get-Item -LiteralPath $Destination).Length -gt 0) { return } } catch {
-      try { Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $Destination; if ((Get-Item -LiteralPath $Destination).Length -gt 0) { return } } catch { Out-Msg "  retry ${i}: $($_.Exception.Message)" } }
+  try { Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue } catch { Write-Verbose "System.Net.Http already loaded" }
+
+  for ($i = 1; $i -le 6; $i++) {
+    $client = $null; $inStream = $null; $outStream = $null
+    try {
+      $have = 0.0
+      if (Test-Path -LiteralPath $Destination) { $have = [double](Get-Item -LiteralPath $Destination).Length }
+
+      $client = [System.Net.Http.HttpClient]::new()
+      $client.Timeout = [TimeSpan]::FromHours(12)
+      $req = [System.Net.Http.HttpRequestMessage]::new([System.Net.Http.HttpMethod]::Get, $Url)
+      $resuming = $false
+      if ($have -gt 0) { $req.Headers.Range = [System.Net.Http.Headers.RangeHeaderValue]::new([long]$have, $null); $resuming = $true }
+
+      $resp = $client.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+      $code = [int]$resp.StatusCode
+
+      # 416 = the server says our byte range is past the end, i.e. the file is already complete.
+      if ($code -eq 416) { $client.Dispose(); Out-Msg ("  already downloaded: {0}" -f (Format-Size $have)) DarkGreen; return }
+
+      # Work out the true total and whether we are really resuming.
+      $total = 0.0
+      if ($code -eq 206) {
+        $resuming = $true
+        try { if ($resp.Content.Headers.ContentRange -and $resp.Content.Headers.ContentRange.Length) { $total = [double]$resp.Content.Headers.ContentRange.Length } } catch { $total = 0.0 }
+      }
+      elseif ($code -eq 200) {
+        # Server ignored the range and is sending the whole file from the start.
+        $resuming = $false; $have = 0.0
+        try { if ($resp.Content.Headers.ContentLength) { $total = [double]$resp.Content.Headers.ContentLength } } catch { $total = 0.0 }
+      }
+      $resp.EnsureSuccessStatusCode() | Out-Null
+
+      $mode = if ($resuming) { [System.IO.FileMode]::Append } else { [System.IO.FileMode]::Create }
+      $inStream = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+      $outStream = [System.IO.File]::Open($Destination, $mode)
+      if ($resuming) { Out-Msg ("  resuming from {0}" -f (Format-Size $have)) DarkGreen }
+
+      $buffer = New-Object byte[] (1MB)
+      $done = [double]$have; $startT = Get-Date; $last = $done; $readOk = $true
+      while (($read = $inStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
+        $outStream.Write($buffer, 0, $read); $done += $read
+        if (($done - $last) -ge 1MB) {
+          $last = $done
+          $elapsed = ((Get-Date) - $startT).TotalSeconds
+          $speed = if ($elapsed -gt 0) { ($done - $have) / $elapsed } else { 0 }
+          if ($total -gt 0) {
+            $pct = [math]::Round(($done / $total) * 100, 1)
+            $etaSec = if ($speed -gt 0) { [math]::Round(($total - $done) / $speed) } else { 0 }
+            $eta = [TimeSpan]::FromSeconds($etaSec).ToString("hh\:mm\:ss")
+            Write-Host ("`r  {0} / {1}  {2,5}%  {3}/s  ETA {4}   " -f (Format-Size $done), (Format-Size $total), $pct, (Format-Size $speed), $eta) -NoNewline
+          }
+          else { Write-Host ("`r  {0} downloaded  {1}/s   " -f (Format-Size $done), (Format-Size $speed)) -NoNewline }
+        }
+      }
+      $outStream.Close(); $outStream = $null
+      $inStream.Close(); $inStream = $null
+      $client.Dispose(); $client = $null
+      Write-Host ""
+
+      $final = [double](Get-Item -LiteralPath $Destination).Length
+      # Complete only when we reached the known total, or the stream ended cleanly with no known size.
+      if ($total -gt 0) {
+        if ($final -ge $total) { return }
+        Out-Msg ("  stopped early at {0} of {1}; retrying and continuing" -f (Format-Size $final), (Format-Size $total)) DarkYellow
+      }
+      else {
+        if ($final -gt 0) { return }
+      }
+    }
+    catch {
+      Out-Msg ""
+      Out-Msg "  retry ${i}: $($_.Exception.Message) (will continue from where it stopped)" DarkYellow
+      if ($outStream) { try { $outStream.Close() } catch { Write-Verbose "stream close skipped" } }
+      if ($inStream) { try { $inStream.Close() } catch { Write-Verbose "stream close skipped" } }
+      if ($client) { try { $client.Dispose() } catch { Write-Verbose "client dispose skipped" } }
+      Start-Sleep -Seconds 3
+    }
   }
-  Exit-Install "download failed: $Url"
+  Exit-Install "download failed after resuming attempts: $Url"
 }
 function Invoke-Hub {
   param([Parameter(Mandatory)][string[]]$HubArgs)
@@ -108,10 +193,13 @@ if ($vol) {
 
 # ---- app (this repo) ----
 Write-Section "App"
-$tmp = Join-Path $TempDir ("aio-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
+# Fixed download folder (not random) so a stopped install resumes its half-finished downloads next run.
+$tmp = Join-Path $Root "downloads"
 $appDir = Join-Path $Root "app"
 Invoke-Step "download $Repo/archive/refs/heads/$Branch.zip and unpack it into $appDir (replaces an older app folder; your data/models are kept)" {
-  New-Item -ItemType Directory -Path $tmp | Out-Null
+  New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+  # The app zip is small and changes between versions, so always fetch it fresh.
+  Remove-Item -Force (Join-Path $tmp "app.zip") -ErrorAction SilentlyContinue
   Get-RemoteFile "$Repo/archive/refs/heads/$Branch.zip" (Join-Path $tmp "app.zip")
   Expand-Archive -Path (Join-Path $tmp "app.zip") -DestinationPath $tmp -Force
   $src = Get-ChildItem $tmp -Directory | Select-Object -First 1
@@ -126,7 +214,7 @@ if (-not (Test-Path -LiteralPath $Py)) {
   Write-Section "Python $PyVer (portable)"
   Invoke-Step "download python-$PyVer-embed-amd64.zip (~10 MB) from python.org into runtime\python" {
     Get-RemoteFile "https://www.python.org/ftp/python/$PyVer/python-$PyVer-embed-amd64.zip" (Join-Path $tmp "py.zip")
-    Expand-Archive -Path (Join-Path $tmp "py.zip") -DestinationPath (Join-Path $Root "runtime\python") -Force
+    try { Expand-Archive -Path (Join-Path $tmp "py.zip") -DestinationPath (Join-Path $Root "runtime\python") -Force -ErrorAction Stop } catch { Remove-Item -Force (Join-Path $tmp "py.zip") -ErrorAction SilentlyContinue; throw "py.zip was damaged and has been deleted; run the installer again to re-download it" }
   }
 }
 $env:AIO_ROOT = $Root
@@ -154,7 +242,7 @@ if (-not (Test-Path -LiteralPath $Oll)) {
   Write-Section "Ollama runtime (~1.7 GB download)"
   Invoke-Step "download ollama-windows-amd64.zip (~1.7 GB) into runtime\ollama" {
     Get-RemoteFile "https://github.com/ollama/ollama/releases/latest/download/ollama-windows-amd64.zip" (Join-Path $tmp "ollama.zip")
-    Expand-Archive -Path (Join-Path $tmp "ollama.zip") -DestinationPath (Join-Path $Root "runtime\ollama") -Force
+    try { Expand-Archive -Path (Join-Path $tmp "ollama.zip") -DestinationPath (Join-Path $Root "runtime\ollama") -Force -ErrorAction Stop } catch { Remove-Item -Force (Join-Path $tmp "ollama.zip") -ErrorAction SilentlyContinue; throw "ollama.zip was damaged and has been deleted; run the installer again to re-download it" }
   }
 }
 
@@ -165,7 +253,7 @@ if ($UseOC) {
   if (-not (Test-Path -LiteralPath (Join-Path $Root "runtime\node\node.exe"))) {
     Invoke-Step "download node-$NodeVer-win-x64.zip (~35 MB) into runtime\node" {
       Get-RemoteFile "https://nodejs.org/dist/$NodeVer/node-$NodeVer-win-x64.zip" (Join-Path $tmp "node.zip")
-      Expand-Archive -Path (Join-Path $tmp "node.zip") -DestinationPath (Join-Path $tmp "node") -Force
+      try { Expand-Archive -Path (Join-Path $tmp "node.zip") -DestinationPath (Join-Path $tmp "node") -Force -ErrorAction Stop } catch { Remove-Item -Force (Join-Path $tmp "node.zip") -ErrorAction SilentlyContinue; throw "node.zip was damaged and has been deleted; run the installer again to re-download it" }
       Move-Item (Get-ChildItem (Join-Path $tmp "node") -Directory | Select-Object -First 1).FullName (Join-Path $Root "runtime\node")
     }
   }
