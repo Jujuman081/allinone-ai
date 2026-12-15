@@ -1,4 +1,4 @@
-__version__ = "2.9.2"
+__version__ = "2.10.0"
 CORE_ENGINES = ("brain", "research", "tools", "reasoning", "team", "translator", "scheduler", "screen",
                 "data", "crypto", "budget", "social")              # v2.9: no download, always available
 ADDON_ENGINES = ("coding", "documents", "vision", "voice", "image", "forex", "browser", "video", "editor",

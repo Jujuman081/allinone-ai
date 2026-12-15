@@ -52,6 +52,7 @@ DEFAULTS = {
               "allowed_engines": ["brain", "research", "documents", "reasoning", "forex", "translator", "scheduler", "voice", "team", "coding", "vision", "editor",
                                   "data", "crypto", "budget", "social", "scan", "meeting"]},
     "screen": {"local_only": True, "max_width": 1280, "keep": 5},
+    "pcmanage": {"enabled": True},      # v2.10: deterministic PC management (apps, settings, files, health). Every change still needs the user's Approve click.
     "hybrid": {"escalate_chars": 6000, "escalate_engines": ["reasoning"], "local_timeout": 600},
     "engines": {
         "brain":     {"local_model": "qwen3:8b-q4_K_M", "api_model": "", "think": False, "openclaw": "auto"},

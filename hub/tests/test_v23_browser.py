@@ -111,6 +111,7 @@ class PhoneBrowserTests(ControlBase):
 
     def test_approve_deny_prompt_flow(self):
         E = self.eng
+        E.PENDING.clear()                                   # approvals left over from earlier tests would show up first
         ctx, pg = self.page(self.control_token())
         pg.goto(self.base + "/m/")
         pg.wait_for_selector("#tabs button[data-v=watch]", state="visible")

@@ -343,6 +343,9 @@ def execute_pending(pid, approve):
     if not approve:
         cmd_log(p["name"], p["args"], "denied", True)
         return {"ok": True, "text": "Cancelled. Nothing was run."}
+    if p["name"].startswith("pc_"):                      # v2.10 PC manager: fixed, validated actions the user just approved
+        from . import pcmanage
+        return pcmanage.execute(p["name"], p["args"])
     if p["name"] == "email_send":
         from . import mail
         cmd_log("email_send", {"draft": p["args"]["id"]}, "approved", False)
@@ -1262,6 +1265,10 @@ def run_screen(cfg, task, session, skill=None, req=None):
     if (req or {}).get("source") in ("phone", "schedule"):
         return {"text": "The screen helper only works from the PC itself, not from scheduled jobs or the phone.", "via": "guard", "model": "-"}
     if not config.addon_enabled(cfg, "vision"):
+        from . import pcmanage
+        o = pcmanage.screen_offer(cfg, "The screen helper needs the Vision add-on (a local vision model), which isn't installed.")
+        if o:
+            return {"text": o["text"], "via": "-", "model": "-", "confirm": o["confirm"]}
         return {"text": "The screen helper needs the Vision add-on (a local vision model). Install it with: aio-hub addons install vision", "via": "-", "model": "-"}
     try:
         cap = screen.capture(cfg)
@@ -1366,6 +1373,52 @@ def run_extension(cfg, task, session, skill=None, req=None, name=None):
 
 
 # ------------------------------------------------------------------ orchestrator
+def _offer_missing(cfg, engine, task=""):
+    """An engine that isn't installed: an approval request to install it (or, for the screen helper, to switch it on)."""
+    from . import pcapps, pcmanage
+    if engine == "screen":
+        o = pcmanage.screen_offer(cfg, "The screen helper is OFF.")
+        return {"text": o["text"], "confirm": o.get("confirm")} if o else None
+    from . import addons
+    if engine in ADDON_FOR_ENGINE and ADDON_FOR_ENGINE[engine] in addons.CATALOG:
+        return pcapps.addon_offer(cfg, [ADDON_FOR_ENGINE[engine]], retry_task=task)
+    return None
+
+
+ADDON_FOR_ENGINE = {"coding": "coding", "documents": "documents", "vision": "vision", "voice": "voice", "image": "image", "forex": "forex", "browser": "browser",
+                    "video": "video", "editor": "editor", "email": "email", "meeting": "meeting", "scan": "scan", "music": "music"}
+SELF_OK = ("brain", "tools", "research", "reasoning")
+
+
+def _missing_handoff(cfg, engine, nxt, sub, r, cur_task, session, skill, req):
+    """Replace "(hand-off limit reached)": offer to install the missing add-on (approval + resumable download) and, for the general engines,
+    let the current engine have one more go at the task by itself."""
+    off = _offer_missing(cfg, nxt, sub)
+    out = {k: v for k, v in r.items() if k not in ("text", "confirm")}
+    lead = f"This task is best done by the **{nxt}** add-on, which isn't installed."
+    if engine in SELF_OK and nxt in ("browser", "coding", "documents", "vision", "editor"):
+        note = f"\n\n(The {nxt} add-on is NOT installed: do not hand off, do not tell the user to do it themselves. Do as much as you can yourself with the tools you have, and say plainly what you could not do.)"
+        try:
+            r2 = RUNNERS[engine](cfg, cur_task + note, session, skill, req)
+        except Exception:
+            r2 = None
+        if r2 and r2.get("text") and not HANDOFF_RE.match(r2["text"]):
+            if r2.get("confirm"):                                # the engine itself asks for approval of a step: keep that one
+                r2["text"] += (f"\n\n(Tip: say \"install the {nxt} agent\" to add the {nxt} add-on.)")
+                return r2
+            out.update({k: v for k, v in r2.items() if k not in ("text", "confirm")})
+            out["text"] = r2["text"] + ("\n\n---\n" + (off["text"] if off else lead) if off else "")
+            if off and off.get("confirm"):
+                out["confirm"] = off["confirm"]
+            return out
+    out["text"] = off["text"] if off else (lead + f" Add it with:  aio-hub addons install {nxt}")
+    if off and off.get("confirm"):
+        out["confirm"] = off["confirm"]
+    out.setdefault("via", "built-in")
+    out.setdefault("model", "-")
+    return out
+
+
 def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=True, mode=None, images=None, audio=None,
         source="text", on_token=None, on_notice=None, on_meta=None, edit_files=None):
     cfg = cfg or config.load_config()
@@ -1408,6 +1461,9 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
         elif not images and (_mi := __import__("aiohub.models", fromlist=["x"]).handle_chat(cfg, task, source)) is not None:
             result.update(engine=_mi.get("engine", "models"), route=_mi.get("route", "models"),
                           text=_mi.get("text", ""), via=_mi.get("via", "built-in"), model="-", mode="-", steps=[])
+        elif not images and (_pc := __import__("aiohub.pcmanage", fromlist=["x"]).handle_chat(cfg, task, source)) is not None:
+            result.update(engine=_pc.get("engine", "pc"), route=_pc.get("route", "pc manager"), text=_pc.get("text", ""), via=_pc.get("via", "built-in"),
+                          model="-", mode="-", steps=_pc.get("steps", []), **({"confirm": _pc["confirm"]} if _pc.get("confirm") else {}))
         elif not images and (_sx := _selfext.handle_chat(cfg, task, source)) is not None:
             result.update(engine=_sx.get("engine", "selfext"), route=_sx.get("route", "self-extension"),
                           text=_sx.get("text", ""), via=_sx.get("via", "built-in"), model=_sx.get("model", "-"),
@@ -1447,10 +1503,17 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                 result.update(engine=engine, via="guard", model="-", mode="-",
                               text=(f"The {engine} agent isn't allowed here: {msg}." if msg else
                                     "The screen helper is OFF. Turn it on in Settings → Screen helper (it only looks when you ask, keeps the last few screenshots on this PC and uses the local vision model)."))
+                if engine == "screen" and not msg:
+                    _off = _offer_missing(cfg, "screen", task)
+                    if _off:
+                        result.update(text=_off["text"], **({"confirm": _off["confirm"]} if _off.get("confirm") else {}))
             elif not config.addon_enabled(cfg, engine):
                 result.update(engine=engine, via="-", model="-", mode="-",
                               text=f"The {engine} add-on isn't installed on this copy. Add it with:  aio-hub addons install {engine}  "
                                    f"(needs {ADDON_HELP.get(engine, '')}), or re-run the installer with -Addons.")
+                _off = _offer_missing(cfg, engine, task)
+                if _off:
+                    result.update(text=_off["text"], **({"confirm": _off["confirm"]} if _off.get("confirm") else {}))
             else:
                 req_mode = (mode or cfg.get("thinking", {}).get("default", "auto")).lower()
                 cur_task, visited = task, []
@@ -1494,7 +1557,10 @@ def ask(task, session_id=None, engine="auto", skill_name=None, cfg=None, save=Tr
                             result["handoffs"][-1]["files"] = _fs[:8]
                         engine, cur_task = nxt, sub if len(sub) > 20 else task
                         continue
-                    if m:   # loop or too many hops: answer with what we have
+                    if m and _nxt in ENGINES and not config.addon_enabled(cfg, _nxt) and not _selfext.is_extension(_nxt):
+                        # v2.10: the target add-on isn't installed. Offer to install it (resumable, needs approval) AND let this engine do what it can itself.
+                        r = _missing_handoff(cfg, engine, _nxt, m.group(2).strip(), r, cur_task, session, skill, req)
+                    elif m:   # loop or too many hops: answer with what we have
                         r["text"] = "(hand-off limit reached) " + m.group(2).strip()
                     break
                 result.update(engine=engine, **{k: v for k, v in r.items() if k != "engine"})

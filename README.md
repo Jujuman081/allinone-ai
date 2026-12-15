@@ -3,7 +3,7 @@
 # J U J U M A N
 **Built by JUJUMAN** · MIT licence
 
-# AIO Hub v2.9.2: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
+# AIO Hub v2.10.0: one assistant, fifteen+ cooperating agents, self-extension, model installer, local + API, USB-portable
 
 </div>
 
@@ -290,6 +290,8 @@ Screenshots: [`docs/screenshots/`](docs/screenshots).
 Pick **tools** in the engine pills, open **👁 Watch**, and ask for a site; the agent writes each file into the sandbox workspace folder and checks it. v2.9.1 fixes
 large files being returned as text instead of written (cut-off replies are recovered and continued with `append_file`), adds a syntax check after every write, and shows
 a code preview in Watch. v2.9.2 adds a self-check: after building a website the Tools agent opens it in a headless browser and gets one fix round for any errors found. A ready prompt for a minimal e-commerce site is in [docs/prompts/ecommerce-site.txt](docs/prompts/ecommerce-site.txt); settings and limits are in [docs/SITE-BUILDING.md](docs/SITE-BUILDING.md).
+
+**PC manager (v2.10):** say "install whatsapp", "uninstall vlc", "update all my apps", "how is my pc", "turn on dark mode", "organize my downloads", "close the frozen app", "install the coding agent" and the hub runs the matching terminal command (winget / PowerShell) after you press Approve, showing every command and its output live. If winget is missing it offers to install it from Microsoft. Say "show me the terminal" to watch changes run in a visible PowerShell window. Full phrase list and security model: [docs/PC-MANAGEMENT.md](docs/PC-MANAGEMENT.md). Update an existing install with **Update-AIO-Hub.bat**.
 Honest note: tested with a 7B model on CPU only; expect ~12-15 minutes for 5 files and occasional small mistakes.
 
 ## ✂ Editor (v2.7)

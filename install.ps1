@@ -44,10 +44,15 @@ function Out-Msg {
   param([string]$Text = "", [string]$Color = "")
   if ($Color) { Write-Host $Text -ForegroundColor $Color } else { Write-Host $Text }
 }
+function Out-Inline {
+  [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingWriteHost', '', Justification = 'Live progress line (carriage return, no newline).')]
+  param([string]$Text)
+  Write-Host $Text -NoNewline
+}
 function Show-Brand {
   Out-Msg ""
   Out-Msg "  +----------------------------------------------------+" Magenta
-  Out-Msg "  |  AIO Hub v2.4  local + API AI assistant, 15+ agents  |" Magenta
+  Out-Msg "  |  AIO Hub v2.10  local + API AI assistant, 15+ agents |" Magenta
   Out-Msg "  |  Built by  J U J U M A N   (MIT licence)            |" Cyan
   Out-Msg "  +----------------------------------------------------+" Magenta
   Out-Msg ""
@@ -111,7 +116,7 @@ function Get-RemoteFile {
       if ($resuming) { Out-Msg ("  resuming from {0}" -f (Format-Size $have)) DarkGreen }
 
       $buffer = New-Object byte[] (1MB)
-      $done = [double]$have; $startT = Get-Date; $last = $done; $readOk = $true
+      $done = [double]$have; $startT = Get-Date; $last = $done
       while (($read = $inStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
         $outStream.Write($buffer, 0, $read); $done += $read
         if (($done - $last) -ge 1MB) {
@@ -122,15 +127,15 @@ function Get-RemoteFile {
             $pct = [math]::Round(($done / $total) * 100, 1)
             $etaSec = if ($speed -gt 0) { [math]::Round(($total - $done) / $speed) } else { 0 }
             $eta = [TimeSpan]::FromSeconds($etaSec).ToString("hh\:mm\:ss")
-            Write-Host ("`r  {0} / {1}  {2,5}%  {3}/s  ETA {4}   " -f (Format-Size $done), (Format-Size $total), $pct, (Format-Size $speed), $eta) -NoNewline
+            Out-Inline ("`r  {0} / {1}  {2,5}%  {3}/s  ETA {4}   " -f (Format-Size $done), (Format-Size $total), $pct, (Format-Size $speed), $eta)
           }
-          else { Write-Host ("`r  {0} downloaded  {1}/s   " -f (Format-Size $done), (Format-Size $speed)) -NoNewline }
+          else { Out-Inline ("`r  {0} downloaded  {1}/s   " -f (Format-Size $done), (Format-Size $speed)) }
         }
       }
       $outStream.Close(); $outStream = $null
       $inStream.Close(); $inStream = $null
       $client.Dispose(); $client = $null
-      Write-Host ""
+      Out-Msg ""
 
       $final = [double](Get-Item -LiteralPath $Destination).Length
       # Complete only when we reached the known total, or the stream ended cleanly with no known size.
@@ -168,7 +173,6 @@ if (-not $OnWindows) { Out-Msg "(not Windows: previewing the plan only)" DarkGra
 
 # ---- where ----
 $LocalApp = if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [Environment]::GetFolderPath("LocalApplicationData") }
-$TempDir = if ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
 if ($Portable) {
   $full = [IO.Path]::GetFullPath($Portable)
   $Root = if ((Split-Path -Leaf $full.TrimEnd($Sep)) -eq "AllInOneAI") { $full.TrimEnd($Sep) } else { Join-Path $full "AllInOneAI" }
@@ -279,10 +283,11 @@ Invoke-Step "write settings: brain/research/tools = $Tag, reasoning = $RTag, pro
 Out-Msg "Optional API key file (hybrid/API mode): $(Join-Path $Root 'data\config\api.env')"
 
 # ---- launchers ----
-Invoke-Step "write AIO-Start.bat / AIO-Stop.bat (call the system PowerShell by full path) and copy README-PORTABLE.txt" {
+Invoke-Step "write AIO-Start.bat / AIO-Stop.bat / AIO-Update.bat (call the system PowerShell by full path) and copy README-PORTABLE.txt" {
   $psx = '%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe'
   Set-Content -Encoding ASCII (Join-Path $Root "AIO-Start.bat") "@echo off`r`n`"$psx`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\portable\start.ps1`"`r`npause"
   Set-Content -Encoding ASCII (Join-Path $Root "AIO-Stop.bat") "@echo off`r`n`"$psx`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\portable\stop.ps1`""
+  Set-Content -Encoding ASCII (Join-Path $Root "AIO-Update.bat") "@echo off`r`n`"$psx`" -NoProfile -ExecutionPolicy Bypass -File `"%~dp0app\portable\update.ps1`""
   Copy-Item -Force (Join-Path $Root "app\portable\README-PORTABLE.txt") "$Root\" -ErrorAction SilentlyContinue
 }
 

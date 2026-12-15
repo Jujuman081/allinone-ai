@@ -1,5 +1,16 @@
 # Changelog — built by JUJUMAN
 
+## v2.10.0
+- **PC manager** (new, docs/PC-MANAGEMENT.md): "install whatsapp", "uninstall vlc", "update all my apps" now work end to end without depending on the model choosing a tool. The request is recognised deterministically (typos and capitals fine), the app is resolved with `winget search` (Store source included), the exact command is shown, and it runs only after the user presses Approve (existing PENDING / Approve flow).
+- **winget bootstrap**: if winget is missing (China-ROM Windows), the hub offers to install Microsoft's App Installer (aka.ms/getwinget + VCLibs + UI.Xaml, resumable) and then continues; if that fails it falls back to the app vendor's official installer (signature checked, official domain only). macOS: brew, Linux: flatpak/apt (sudo needed).
+- **Missing add-ons**: "(hand-off limit reached)" is gone. When an agent hands work to an add-on that isn't installed (browser, coding, ...), the hub offers to install it (size shown, resumable download, Approve) and the current agent still does what it can. New phrases: "install the coding agent", "add browser agent". The screen helper offers to switch itself on.
+- **PC management by terminal command**: system health (RAM/CPU/GPU/disk/battery), running programs, startup apps, Windows Update status, drivers, Wi-Fi/IP info, find files, biggest files, open apps/folders/Settings pages (no approval); dark mode, display language, region, brightness, volume, sleep/screen timeout/power plan, Wi-Fi connect, close/force-close a frozen program, organize/clean Downloads (moves, undoable), clean temp files, move a file (Approve first).
+- **Visible terminal**: every command and its live output appear in the Watch panel and as steps in the chat; "show me the terminal" runs approved changes in a visible PowerShell window.
+- Approval box now shows "Working..." during long installs and can chain a second approval (winget first, then the app).
+- Installer: banner shows the real version; live download progress lines pass PSScriptAnalyzer. New **Update-AIO-Hub.bat** updates only the app code (keeps models, chats, settings).
+- Guardrails unchanged: ALWAYS_REFUSE / DENY / PROTECTED / SECRETS_RE / CONFIRM_RE untouched; the PC manager runs fixed templates, not model-written commands.
+- Tests: hub/tests/test_v210.py (40 tests, all external commands mocked). The phone-approval browser test now clears leftover approvals first.
+
 ## v2.9.2
 - **Tools agent self-check for web apps**: when the Tools agent finishes and wrote a web app (a folder with index.html), AIO Hub opens it in a headless browser (bundled Chromium, if the browser add-on is installed; otherwise node --check on the JavaScript). It loads the page and every navigation route, opens the first product page, clicks "Add to cart" and opens the cart, and collects JavaScript errors, console errors and failed requests. If it finds problems it gives them back to the model for ONE fix round, then checks again. Results show in Watch as web_check steps. Turn off with engines.tools.web_smoke = false. Nothing leaves the PC (served on 127.0.0.1 only).
 - **Launcher**: old chat entries whose screenshot was pruned (only the newest few are kept) showed a 404 in the browser console; a missing image now returns a small "image no longer stored" placeholder.
